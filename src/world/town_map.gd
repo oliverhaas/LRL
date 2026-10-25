@@ -5,7 +5,9 @@ extends RefCounted
 ## where is the nearest kerb, and where may a walker go.
 ##
 ## Quiet residential streets form a grid. Along the north edge runs the Hauptstraße, four busy lanes
-## that nobody crosses on foot; the footbridge leads over it to the square with the shops.
+## that nobody crosses on foot; the footbridge leads over it to the square with the shops. Along the
+## south edge runs the Schulstraße, busier than the side streets: it is crossed only at the zebra
+## crossing or at the pedestrian light, to the ice-cream parlour and the school.
 
 const ROAD_Y := 0.02
 const SIDEWALK_Y := 0.17
@@ -16,7 +18,9 @@ const MAIN_W := 14.0
 const MAIN_Z := -62.0
 const EDGE := 130.0  ## residential streets run out of the map here
 const MAIN_EDGE := 200.0
-const BOUNDS := Rect2(-100, -92, 200, 192)  ## where a walker may go (x, z)
+const SCHUL_Z := 124.0
+const SCHUL_W := 7.5
+const BOUNDS := Rect2(-100, -92, 200, 230)  ## where a walker may go (x, z)
 const STREETS_X := [["Lindenstraße", -36.0], ["Ahornweg", 16.0], ["Birkenweg", 68.0]]
 const STREETS_Z := [["Kastanienweg", -60.0], ["Gartenstraße", 0.0], ["Spielplatzweg", 60.0]]
 const GREEN := Rect2(-MAIN_EDGE, -55.0, MAIN_EDGE * 2.0, 16.0)  ## grass strip between Lindenstraße and Hauptstraße
@@ -25,9 +29,13 @@ const SHOP_FRONT := -90.0  ## z of the shop fronts on the square
 const PLAYGROUND := Rect2(12.0, -12.0, 36.0, 22.5)
 const HEDGE_GAPS := [-60.0, -27.0, 0.0, 20.0, 60.0, 88.0]  ## openings in the hedge north of the Lindenstraße
 const RAIL_GAPS := [-82.0, -60.0, -9.0, 0.0, 44.0, 60.0]  ## openings in the Hauptstraße railings
+## The two places to cross the Schulstraße, by their x; each is 2 * CROSSING_HALF wide.
+const CROSSINGS := [{"kind": "zebra", "x": 30.0}, {"kind": "ampel", "x": -30.0}]
+const CROSSING_HALF := 2.0
 
 var roads: Array[Road] = []
 var main_road: Road
+var collector: Road  ## the Schulstraße
 ## Street crossings: {"x_road", "z_road", "pos", "box"}.
 var junctions: Array[Dictionary] = []
 ## Building blocks from kerb to kerb: {"rect", "kind"} with kind "houses", "playground", "green", "plaza".
@@ -45,6 +53,8 @@ var hedges: Array[Rect2] = []
 var railings: Array[Rect2] = []
 var trees: Array[Vector3] = []
 var lamps: Array[Dictionary] = []
+## Road signs beside the Schulstraße: {"kind", "pos", "face": toward the cars it is for}.
+var road_signs: Array[Dictionary] = []
 
 
 ## The footbridge runs north-south: stairs up from the grass strip, a deck over the Hauptstraße,
@@ -80,20 +90,39 @@ func _init() -> void:
 	roads.append(main_road)
 	for s in STREETS_X:
 		roads.append(Road.new(s[0], Road.Kind.RESIDENTIAL, true, s[1], -EDGE, EDGE, STREET_W))
+	collector = Road.new("Schulstraße", Road.Kind.COLLECTOR, true, SCHUL_Z, -MAIN_EDGE, MAIN_EDGE, SCHUL_W)
+	roads.append(collector)
 	var top: float = STREETS_X[0][1]
 	for s in STREETS_Z:
-		roads.append(Road.new(s[0], Road.Kind.RESIDENTIAL, false, s[1], top, EDGE, STREET_W))
+		roads.append(Road.new(s[0], Road.Kind.RESIDENTIAL, false, s[1], top, SCHUL_Z, STREET_W))
+	var north_door := SCHUL_Z - SCHUL_W * 0.5 - SIDEWALK + 0.6
+	var south_door := SCHUL_Z + SCHUL_W * 0.5 + SIDEWALK - 0.6
 	spots = {
 		"zuhause": {"door": Vector3(-4.9, SIDEWALK_Y, 42.0), "yaw": -PI / 2},
 		"baeckerei": {"door": Vector3(4.9, SIDEWALK_Y, 42.0), "yaw": PI / 2},
 		"spielplatz": {"door": Vector3(30.0, SIDEWALK_Y, 11.1), "yaw": PI},
 		"bonbons": {"door": Vector3(-6.0, SIDEWALK_Y, SHOP_FRONT + 0.6), "yaw": PI},
+		"eisdiele": {"door": Vector3(39.8, SIDEWALK_Y, south_door), "yaw": 0.0},
+		"schule": {"door": Vector3(-39.8, SIDEWALK_Y, south_door), "yaw": 0.0},
+		"oma": {"door": Vector3(-46.3, SIDEWALK_Y, north_door), "yaw": PI},
 	}
 	_find_junctions()
 	_lay_out_blocks()
 	_lay_out_green()
 	_lay_out_square()
 	_lay_out_lamps()
+	for c in CROSSINGS:
+		for post in crossing_posts(c):
+			circles.append(Vector3(post.pos.x, post.pos.z, 0.2))
+			if c.kind == "zebra":
+				road_signs.append({"kind": "zebra", "pos": post.pos, "face": post.cars})
+	# "Achtung Kinder" before the school, from both ways
+	road_signs.append({"kind": "kinder", "pos": Vector3(-12.0, SIDEWALK_Y, SCHUL_Z - SCHUL_W * 0.5 - 0.35),
+		"face": Vector3(1, 0, 0)})
+	road_signs.append({"kind": "kinder", "pos": Vector3(-70.0, SIDEWALK_Y, SCHUL_Z + SCHUL_W * 0.5 + 0.35),
+		"face": Vector3(-1, 0, 0)})
+	for r in road_signs.slice(-2):
+		circles.append(Vector3(r.pos.x, r.pos.z, 0.15))
 
 
 # --- questions about a point --------------------------------------------------------------------
@@ -128,6 +157,29 @@ func curb(p: Vector3, reach := 4.0) -> Dictionary:
 		if best.is_empty() or d < best.dist:
 			best = {"road": r, "across": r.toward_centre(p), "dist": d}
 	return best
+
+
+## The crossing over the Schulstraße at p: on the road, or waiting beside it no further than reach
+## from the kerb. One of CROSSINGS, or an empty dictionary.
+func crossing_at(p: Vector3, reach := 0.0) -> Dictionary:
+	var a := collector.along(p)
+	if absf(collector.offset(p)) > collector.width * 0.5 + reach or a < collector.from or a > collector.to:
+		return {}
+	for c in CROSSINGS:
+		if absf(p.x - c.x) <= CROSSING_HALF + 0.5:
+			return c
+	return {}
+
+
+## Where the posts of a crossing stand, one on each side, at the drivers' right before the crossing:
+## [{"pos", "cars": the way to the cars that come toward it, "across": the way over the road}].
+func crossing_posts(c: Dictionary) -> Array:
+	var north := collector.centre - collector.width * 0.5 - 0.35
+	var south := collector.centre + collector.width * 0.5 + 0.35
+	return [
+		{"pos": Vector3(c.x + CROSSING_HALF + 0.6, SIDEWALK_Y, north), "cars": Vector3(1, 0, 0), "across": Vector3(0, 0, 1)},
+		{"pos": Vector3(c.x - CROSSING_HALF - 0.6, SIDEWALK_Y, south), "cars": Vector3(-1, 0, 0), "across": Vector3(0, 0, -1)},
+	]
 
 
 ## Height for a walker, who may be up on the bridge.
@@ -209,7 +261,7 @@ func crossings(road: Road) -> Array:
 func entries() -> Array:
 	var out := []
 	for r in roads:
-		if r.is_main():
+		if r.is_main() or r.is_collector():
 			continue
 		if r.from <= -EDGE + 1.0:
 			out.append({"road": r, "dir": 1, "s": r.from})
@@ -221,19 +273,25 @@ func entries() -> Array:
 ## Sidewalk centre lines inside the walkable area, as [a, b] pairs, for people strolling along.
 func walkways() -> Array:
 	var out := []
+	var inside := BOUNDS.grow(-4.0)
 	for b in blocks:
 		if b.kind != "houses" and b.kind != "playground":
 			continue
 		var r: Rect2 = (b.rect as Rect2).grow(-SIDEWALK * 0.5)
-		var corners := [Vector3(r.position.x, SIDEWALK_Y, r.position.y), Vector3(r.end.x, SIDEWALK_Y, r.position.y),
-			Vector3(r.end.x, SIDEWALK_Y, r.end.y), Vector3(r.position.x, SIDEWALK_Y, r.end.y)]
+		var corners := [Vector2(r.position.x, r.position.y), Vector2(r.end.x, r.position.y),
+			Vector2(r.end.x, r.end.y), Vector2(r.position.x, r.end.y)]
 		for i in 4:
-			var a: Vector3 = corners[i]
-			var c: Vector3 = corners[(i + 1) % 4]
-			a = Vector3(clampf(a.x, -95, 95), a.y, clampf(a.z, -90, 95))
-			c = Vector3(clampf(c.x, -95, 95), c.y, clampf(c.z, -90, 95))
+			var a: Vector2 = corners[i]
+			var c: Vector2 = corners[(i + 1) % 4]
+			# keep the part inside the walkable area; sides outside it are behind the houses
+			if a.y == c.y and (a.y < inside.position.y or a.y > inside.end.y):
+				continue
+			if a.x == c.x and (a.x < inside.position.x or a.x > inside.end.x):
+				continue
+			a = a.clamp(inside.position, inside.end)
+			c = c.clamp(inside.position, inside.end)
 			if a.distance_to(c) > 12.0:
-				out.append([a, c])
+				out.append([Vector3(a.x, SIDEWALK_Y, a.y), Vector3(c.x, SIDEWALK_Y, c.y)])
 	var gz := GREEN.end.y - SIDEWALK * 0.5
 	out.append([Vector3(-95, SIDEWALK_Y, gz), Vector3(95, SIDEWALK_Y, gz)])
 	out.append([Vector3(-95, SIDEWALK_Y, -84.0), Vector3(95, SIDEWALK_Y, -84.0)])
@@ -266,13 +324,17 @@ func _lay_out_blocks() -> void:
 		zs.append(STREETS_X[i][1] + STREET_W * 0.5)
 		if i + 1 < STREETS_X.size():
 			zs.append(STREETS_X[i + 1][1] - STREET_W * 0.5)
-	zs.append(EDGE)
+	zs.append(SCHUL_Z - SCHUL_W * 0.5)
 	for zi in range(0, zs.size(), 2):
 		for xi in range(0, xs.size(), 2):
 			var r := Rect2(xs[xi], zs[zi], xs[xi + 1] - xs[xi], zs[zi + 1] - zs[zi])
 			var kind := "playground" if r.has_point(PLAYGROUND.get_center()) else "houses"
 			blocks.append({"rect": r, "kind": kind})
 			rects.append(r.grow(-SIDEWALK))
+	# across the Schulstraße: one long row with the ice-cream parlour and the school
+	var south := Rect2(-EDGE, SCHUL_Z + SCHUL_W * 0.5, EDGE * 2.0, 50.0)
+	blocks.append({"rect": south, "kind": "houses"})
+	rects.append(south.grow(-SIDEWALK))
 
 
 func _lay_out_green() -> void:
@@ -332,6 +394,9 @@ func _lay_out_lamps() -> void:
 				free = free and not (j.box as Rect2).grow(5.0).has_point(Vector2(p.x, p.z))
 			for spot in spots.values():
 				free = free and Vector2(p.x - spot.door.x, p.z - spot.door.z).length() > 5.0
+			if r.is_collector():
+				for c in CROSSINGS:
+					free = free and absf(p.x - c.x) > 6.0
 			if free:
 				lamps.append({"pos": p, "facing": -r.toward_centre(p)})
 				circles.append(Vector3(p.x, p.z, 0.22))

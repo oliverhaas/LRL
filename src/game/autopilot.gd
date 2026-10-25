@@ -1,7 +1,7 @@
 class_name Autopilot
 extends RefCounted
 ## Scripted walking for demos, screenshots and tests. Each step sets a move and/or a yaw and lasts for
-## some seconds, or walks to a point.
+## some seconds, walks to a point, or waits until `check` says it may cross ("zebra", "green").
 
 const Y := TownMap.SIDEWALK_Y
 ## How far the head turns for a look: well past LookCheck.TURN_DEG, and short of 90 degrees so the
@@ -19,9 +19,22 @@ const ROUTES := [
 		{"to": Vector3(4.3, Y, -31.5)}, {"to": Vector3(3.6, Y, -20.0)}, {"look": PI / 2}, {"to": Vector3(-4.2, Y, -20.0)},
 		{"to": Vector3(-4.3, Y, 11.0)}, {"to": Vector3(-8.0, Y, 12.4)}, {"look": PI}, {"to": Vector3(-8.0, Y, 20.2)},
 		{"to": Vector3(-4.4, Y, 20.5)}, {"to": Vector3(-4.9, Y, 41.6)}],
+	[{"to": Vector3(-4.3, Y, 63.5)}, {"to": Vector3(-8.0, Y, 64.4)}, {"look": PI}, {"to": Vector3(-8.0, Y, 71.6)},
+		{"to": Vector3(-4.3, Y, 72.5)}, {"to": Vector3(-3.6, Y, 110.0)}, {"look": -PI / 2}, {"to": Vector3(4.3, Y, 110.0)},
+		{"to": Vector3(4.3, Y, 118.6)}, {"to": Vector3(30.0, Y, 118.6)}, {"to": Vector3(30.0, Y, 119.6)},
+		{"wait": "zebra", "yaw": PI}, {"look": PI}, {"wait": "zebra", "yaw": PI}, {"to": Vector3(30.0, Y, 128.6)},
+		{"to": Vector3(39.8, Y, 129.6)}],
+	[{"to": Vector3(38.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 128.4)},
+		{"yaw": 0.0, "sec": 0.5}, {"wait": "green", "yaw": 0.0}, {"to": Vector3(-30.0, Y, 119.6)},
+		{"to": Vector3(-46.3, Y, 118.4)}],
+	[{"to": Vector3(-44.0, Y, 118.6)}, {"to": Vector3(-4.3, Y, 118.6)}, {"to": Vector3(-4.3, Y, 72.5)},
+		{"to": Vector3(-8.0, Y, 71.6)}, {"look": 0.0}, {"to": Vector3(-8.0, Y, 64.4)}, {"to": Vector3(-4.3, Y, 63.5)},
+		{"to": Vector3(-4.9, Y, 42.4)}],
 ]
 
 var steps: Array = []
+## Answers "may I cross now?" for wait steps; set by the game.
+var check: Callable
 var _i := 0
 var _t := 0.0
 
@@ -50,6 +63,9 @@ func tick(player: Player, dt: float) -> void:
 	else:
 		player.auto_move = s.get("move", Vector2.ZERO)
 		player.auto_yaw = s.get("yaw", null)
+	if s.has("wait"):
+		player.auto_move = Vector2.ZERO
+		finished = check.is_valid() and check.call(s.wait)
 	if s.has("sec"):
 		finished = finished or _t >= s.sec
 	if finished:
@@ -59,7 +75,7 @@ func tick(player: Player, dt: float) -> void:
 
 ## The autopilot for --demo=<kind> on errand i, or null:
 ## careful walks the route and looks left, right, left at every kerb; careless walks it without
-## looking; glance walks to the first kerb and looks left only; straight just walks ahead.
+## looking or waiting; glance walks to the first kerb and looks left only; straight just walks ahead.
 static func demo(kind: String, i: int) -> Autopilot:
 	if kind == "straight":
 		return Autopilot.new([{"move": Vector2(0, 1), "sec": 60.0}])
@@ -67,6 +83,8 @@ static func demo(kind: String, i: int) -> Autopilot:
 		return null
 	var out := []
 	for node in ROUTES[i]:
+		if node.has("wait") and kind != "careful":
+			continue
 		if not node.has("look"):
 			out.append(node)
 			continue

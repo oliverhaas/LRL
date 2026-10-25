@@ -1,13 +1,18 @@
 class_name Missions
 extends RefCounted
 ## The errands of the day, in order. Each starts at a door and ends at another; on the way there may
-## be a stop first (onto the footbridge). The texts are for the cards and the goal panel.
+## be a stop first (onto the footbridge, to a crossing). The texts are for the cards and the goal
+## panel.
 
 
 static func all(map: TownMap) -> Array:
 	var s := map.spots
 	var bridge_x := map.bridge.centre_x()
 	var y := TownMap.SIDEWALK_Y
+	var zebra_x: float = TownMap.CROSSINGS[0].x
+	var ampel_x: float = TownMap.CROSSINGS[1].x
+	var north_kerb := TownMap.SCHUL_Z - TownMap.SCHUL_W * 0.5 - 0.7
+	var south_kerb := TownMap.SCHUL_Z + TownMap.SCHUL_W * 0.5 + 0.7
 	return [
 		{
 			"title": "Brötchen holen",
@@ -45,6 +50,36 @@ static func all(map: TownMap) -> Array:
 				{"pos": Vector3(bridge_x, y, TownMap.FootBridge.NORTH - 1.0), "text": "Zur Brücke", "bridge": true},
 				{"pos": s.zuhause.door, "text": "Nach Hause"},
 			],
+			"done": "Zuhause! Erst Mittagessen, dann geht es weiter.",
+		},
+		{
+			"title": "Eis essen",
+			"start": "zuhause",
+			"lines": "Oma hat dir Geld für ein Eis gegeben.\nDie Eisdiele ist auf der anderen Seite der Schulstraße.",
+			"rule": "Über die Schulstraße nur am Zebrastreifen.\nWarte, bis die Autos stehen!",
+			"goals": [
+				{"pos": Vector3(zebra_x, y, north_kerb), "text": "Zum Zebrastreifen"},
+				{"pos": s.eisdiele.door, "text": "Zur Eisdiele"},
+			],
+			"done": "Mmh, Schoko und Erdbeere!",
+		},
+		{
+			"title": "Zu Oma",
+			"start": "eisdiele",
+			"lines": "Oma wohnt wieder drüben, auf der anderen Seite.\nWeiter vorne ist eine Ampel.",
+			"rule": "Bei Rot: stehen bleiben.\nErst bei Grün gehen!",
+			"goals": [
+				{"pos": Vector3(ampel_x, y, south_kerb), "text": "Zur Ampel"},
+				{"pos": s.oma.door, "text": "Zu Oma"},
+			],
+			"done": "Oma hat Kuchen gebacken!",
+		},
+		{
+			"title": "Ab nach Hause",
+			"start": "oma",
+			"lines": "Es wird Abend.\nJetzt aber schnell nach Hause.",
+			"rule": "Auch auf dem Heimweg: links, rechts, links!",
+			"goals": [{"pos": s.zuhause.door, "text": "Nach Hause"}],
 			"done": "Zuhause!",
 		},
 	]

@@ -1,6 +1,7 @@
 extends GutTest
 ## The whole game driven by the autopilot, without traffic: careless gets knocked over and taught,
-## careful runs every errand, the Hauptstraße always ends badly and the bridge is the way over.
+## careful runs every errand, the Hauptstraße always ends badly and the bridge is the way over. The
+## Schulstraße only at the zebra (after looking) or at the light on green.
 
 const MainScene := preload("res://src/main.tscn")
 const MainScript := preload("res://src/main.gd")
@@ -77,6 +78,7 @@ func test_looking_left_only_brings_it_from_the_right() -> void:
 func test_the_whole_day_careful_without_a_scratch() -> void:
 	for i in game.missions.size():
 		game.autopilot = Autopilot.demo("careful", i)
+		game.autopilot.check = game._may_cross
 		var last: bool = i + 1 == game.missions.size()
 		assert_true(_run_until(MainScript.State.PLAY, 3.0), "errand %d starts" % (i + 1))
 		assert_true(_run_until(MainScript.State.WIN if last else MainScript.State.BRIEF, 150.0), "errand %d done" % (i + 1))
@@ -143,3 +145,51 @@ func test_the_stairs_only_take_you_up_from_the_foot() -> void:
 	assert_false(game.player.on_bridge)
 	assert_lt(game.player.position.x, TownMap.FootBridge.X0, "stopped at the side of the stairs")
 	assert_lt(game.player.position.y, 0.5)
+
+
+func test_the_schulstrasse_only_at_a_crossing() -> void:
+	_place(10.0, 119.6, PI)
+	game.autopilot = Autopilot.demo("straight", 0)
+	assert_true(_run_until(MainScript.State.DOOM, 5.0))
+	assert_eq(game._cause.kind, "street")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+
+
+func test_off_the_zebra_along_the_road() -> void:
+	_place(30.0, 119.6, PI)
+	game.autopilot = Autopilot.new(Autopilot.look_steps(PI) + [
+		{"to": Vector3(30.0, TownMap.ROAD_Y, 122.5)}, {"move": Vector2(0, 1), "yaw": -PI / 2, "sec": 6.0}])
+	assert_true(_run_until(MainScript.State.DOOM, 15.0))
+	assert_eq(game._cause.kind, "street")
+	assert_gt(game.player.position.x, 31.0, "walked off the stripes")
+
+
+func test_the_zebra_still_wants_looking() -> void:
+	_place(30.0, 119.6, PI)
+	game.autopilot = Autopilot.demo("straight", 0)
+	assert_true(_run_until(MainScript.State.DOOM, 5.0))
+	assert_eq(game._cause.kind, "punish")
+
+
+func test_red_means_stop() -> void:
+	game.traffic.signals._switch(Signals.Light.CARS_GREEN)
+	_place(-30.0, 128.4, 0.0)
+	game.autopilot = Autopilot.demo("straight", 0)
+	assert_true(_run_until(MainScript.State.DOOM, 5.0))
+	assert_eq(game._cause.kind, "red")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+
+
+func test_wait_for_green_and_cross() -> void:
+	game.traffic.signals._switch(Signals.Light.CARS_GREEN)
+	_place(-30.0, 128.4, 0.0)
+	var a := Autopilot.new([{"wait": "green", "yaw": 0.0, "sec": 30.0}, {"to": Vector3(-30.0, TownMap.SIDEWALK_Y, 119.6)}])
+	a.check = game._may_cross
+	game.autopilot = a
+	var t := 0.0
+	while t < 25.0 and not a.done():
+		game.tick(DT)
+		t += DT
+	assert_eq(game.state, MainScript.State.PLAY, "nothing happened")
+	assert_true(a.done(), "over the road")
+	assert_lt(game.player.position.z, 120.25)

@@ -1,10 +1,13 @@
 shader_type spatial;
 // Street surfaces in world space, so overlapping pieces match: asphalt (with lane markings on the
-// Hauptstraße), sidewalk slabs, grass, kerb stone, square pavers and hedge leaves.
+// Hauptstraße and the Schulstraße), sidewalk slabs, grass, kerb stone, square pavers, hedge leaves,
+// sand, concrete and road paint.
 
-uniform int kind = 0; // 0 asphalt, 1 slabs, 2 grass, 3 kerb, 4 pavers, 5 hedge, 6 sand, 7 concrete
+uniform int kind = 0; // 0 asphalt, 1 slabs, 2 grass, 3 kerb, 4 pavers, 5 hedge, 6 sand, 7 concrete, 8 paint
+uniform int marks = 0; // on a road along X: 1 four lanes, 2 two lanes with a dashed centre line
 uniform float road_centre = 0.0;
-uniform float road_width = 0.0; // > 0: lane markings for a four-lane road along X
+uniform float road_width = 0.0;
+uniform vec2 line_gaps[5]; // no centre line within y of x (crossings, junctions)
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -46,12 +49,18 @@ void fragment() {
 	if (kind == 0) {
 		float n = noise(p * 1.3) * 0.55 + noise(p * 7.0) * 0.45;
 		c = vec3(0.33, 0.34, 0.37) * (0.9 + 0.18 * n);
-		if (road_width > 0.0) {
+		if (marks == 1) {
 			float a = abs(p.y - road_centre);
 			float hw = road_width * 0.5;
 			float m = 1.0 - smoothstep(0.06, 0.08, abs(a - 0.2));
 			m = max(m, (1.0 - smoothstep(0.06, 0.08, abs(a - hw * 0.5))) * step(fract(p.x / 9.0), 0.4));
 			m = max(m, 1.0 - smoothstep(0.08, 0.1, abs(a - (hw - 0.35))));
+			c = mix(c, vec3(0.94, 0.94, 0.9), m);
+		} else if (marks == 2) {
+			float m = (1.0 - smoothstep(0.05, 0.07, abs(p.y - road_centre))) * step(fract(p.x / 9.0), 0.34);
+			for (int i = 0; i < 5; i++) {
+				m *= step(line_gaps[i].y, abs(p.x - line_gaps[i].x));
+			}
 			c = mix(c, vec3(0.94, 0.94, 0.9), m);
 		}
 	} else if (kind == 1) {
@@ -77,6 +86,10 @@ void fragment() {
 	} else if (kind == 6) {
 		float n = noise(p * 4.0);
 		c = vec3(0.93, 0.83, 0.6) * (0.92 + 0.12 * n);
+	} else if (kind == 8) {
+		float n = noise(p * 6.0);
+		c = vec3(0.95, 0.95, 0.92) * (0.93 + 0.07 * n);
+		rough = 0.8;
 	} else {
 		float n = noise(p * 2.0 + wpos.y);
 		c = vec3(0.78, 0.77, 0.75) * (0.94 + 0.08 * n);

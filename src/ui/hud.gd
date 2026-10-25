@@ -20,6 +20,9 @@ var _compass_dist: Label
 var _warning: PanelContainer
 var _warning_label: Label
 var _curb: PanelContainer
+var _light: PanelContainer
+var _light_lamps: Array[ColorRect] = []
+var _light_label: Label
 var _chips: Array[Label] = []
 var _chip_boxes: Array[PanelContainer] = []
 var _turn_left: Label
@@ -52,6 +55,7 @@ func _ready() -> void:
 	_build_goal()
 	_build_compass()
 	_build_curb()
+	_build_light()
 	_build_warning()
 	_build_hint()
 	_build_dot()
@@ -72,6 +76,7 @@ func show_play(on: bool) -> void:
 	_compass.visible = on
 	if not on:
 		_curb.visible = false
+		_light.visible = false
 		_warning.visible = false
 
 
@@ -98,7 +103,8 @@ func warn(text: String) -> void:
 
 
 ## at_curb: standing at the kerb. step: 0-3 of left-right-left. turned: "left", "right" or "".
-func show_curb(at_curb: bool, step: int, safe: bool, turned: String) -> void:
+## title: something else to say on top than the usual.
+func show_curb(at_curb: bool, step: int, safe: bool, turned: String, title_text := "") -> void:
 	_curb.visible = at_curb or (step > 0 and step < 3)
 	for i in 3:
 		var done := i < step
@@ -113,8 +119,27 @@ func show_curb(at_curb: bool, step: int, safe: bool, turned: String) -> void:
 	var title: Label = _curb.get_node("V/Title")
 	title.text = "Gut! Jetzt los!" if safe else "Am Bordstein: erst gucken!"
 	title.add_theme_color_override("font_color", GOOD.darkened(0.2) if safe else INK)
+	if title_text != "":
+		title.text = title_text
+		title.add_theme_color_override("font_color", PINK)
 	_turn_left.modulate.a = 1.0 if turned == "left" else 0.25
 	_turn_right.modulate.a = 1.0 if turned == "right" else 0.25
+
+
+## The pedestrian light, big, while waiting at it: red man or green man.
+func show_light(on: bool, green: bool, requested: bool) -> void:
+	_light.visible = on
+	if not on:
+		return
+	_light_lamps[0].color = Color(0.95, 0.2, 0.15) if not green else Color(0.3, 0.12, 0.12)
+	_light_lamps[1].color = Color(0.25, 0.85, 0.4) if green else Color(0.1, 0.25, 0.14)
+	if green:
+		_light_label.text = "Grün! Jetzt gehen."
+	elif requested:
+		_light_label.text = "Rot: warten.\nGleich wird es grün."
+	else:
+		_light_label.text = "Rot: warten."
+	_light_label.add_theme_color_override("font_color", GOOD.darkened(0.2) if green else INK)
 
 
 func hint(text: String, sec := 4.0) -> void:
@@ -296,6 +321,45 @@ func _build_curb() -> void:
 	_curb.add_child(v)
 	_curb.visible = false
 	_root.add_child(_curb)
+
+
+func _build_light() -> void:
+	_light = PanelContainer.new()
+	_light.add_theme_stylebox_override("panel", _panel_style(PAPER, INK, 20, 3))
+	_light.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_light.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_light.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_light.position.y -= 30
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	var housing := PanelContainer.new()
+	var sb := _panel_style(Color(0.13, 0.14, 0.15), INK, 10, 2)
+	sb.set_content_margin_all(6)
+	sb.shadow_size = 0
+	housing.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	for walking in [false, true]:
+		var lamp := ColorRect.new()
+		lamp.custom_minimum_size = Vector2(44, 58)
+		var man := TextureRect.new()
+		man.texture = Signs.figure(walking)
+		man.set_anchors_preset(Control.PRESET_FULL_RECT)
+		man.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		man.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		man.modulate = Color(1, 1, 1, 0.85)
+		lamp.add_child(man)
+		v.add_child(lamp)
+		_light_lamps.append(lamp)
+	housing.add_child(v)
+	h.add_child(housing)
+	_light_label = _label("Rot: warten.", 30)
+	_light_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_light_label.size_flags_vertical = Control.SIZE_FILL
+	h.add_child(_light_label)
+	_light.add_child(h)
+	_light.visible = false
+	_root.add_child(_light)
 
 
 func _build_hint() -> void:

@@ -55,7 +55,21 @@ func test_up_the_bridge_and_down_again() -> void:
 
 
 func test_junctions_and_entries() -> void:
-	assert_eq(map.junctions.size(), 9)
+	assert_eq(map.junctions.size(), 12, "nine in the grid, three where side streets meet the Schulstraße")
 	for e in map.entries():
 		assert_false(TownMap.BOUNDS.has_point(Vector2((e.road as Road).point(e.s, 0).x, (e.road as Road).point(e.s, 0).z)),
 			"cars come in outside the walkable area")
+
+
+func test_the_schulstrasse_and_its_crossings() -> void:
+	assert_true(map.road_at(Vector3(10, 0, TownMap.SCHUL_Z)).is_collector())
+	assert_eq(map.crossing_at(Vector3(30, 0, TownMap.SCHUL_Z)).get("kind"), "zebra")
+	assert_eq(map.crossing_at(Vector3(-30, 0, TownMap.SCHUL_Z + 2.0)).get("kind"), "ampel")
+	assert_true(map.crossing_at(Vector3(10, 0, TownMap.SCHUL_Z)).is_empty(), "between the crossings")
+	assert_true(map.crossing_at(Vector3(30, 0, 119.6)).is_empty(), "the kerb is not the crossing")
+	assert_eq(map.crossing_at(Vector3(30, 0, 119.6), TownMap.CURB_ZONE).get("kind"), "zebra", "waiting at it")
+	for key in ["eisdiele", "schule"]:
+		assert_gt(map.spots[key].door.z, TownMap.SCHUL_Z, key + " is across the Schulstraße")
+	assert_lt(map.spots.oma.door.z, TownMap.SCHUL_Z, "Oma lives on this side")
+	for e in map.entries():
+		assert_false((e.road as Road).is_collector(), "Schulstraße cars come in at its own ends")

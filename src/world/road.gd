@@ -3,7 +3,7 @@ extends RefCounted
 ## One straight street: a carriageway along the X or the Z axis. Lanes follow right-hand traffic:
 ## driving toward +X keeps to the +Z half, driving toward +Z keeps to the -X half.
 
-enum Kind { RESIDENTIAL, MAIN }
+enum Kind { RESIDENTIAL, MAIN, COLLECTOR }
 
 var name: String
 var kind: Kind
@@ -29,6 +29,10 @@ func _init(road_name: String, road_kind: Kind, runs_along_x: bool, centre_line: 
 
 func is_main() -> bool:
 	return kind == Kind.MAIN
+
+
+func is_collector() -> bool:
+	return kind == Kind.COLLECTOR
 
 
 ## Coordinate along the axis.

@@ -1,9 +1,11 @@
 extends Node3D
 ## Game flow. A day of errands through the neighbourhood: to the bakery, to the playground, over the
-## footbridge to the candy shop and home again. At every kerb: look left, right, left, then cross.
-## Step onto a street without looking and something absurd appears out of thin air and runs you
-## over; set foot on the Hauptstraße and a whole herd comes. Either way a card explains what went
-## wrong, and you try that kerb again.
+## footbridge to the candy shop and home; in the afternoon over the Schulstraße for an ice cream, to
+## Oma and home again. At every kerb: look left, right, left, then cross. Step onto a street without
+## looking and something absurd appears out of thin air and runs you over; set foot on the
+## Hauptstraße and a whole herd comes. The Schulstraße is crossed only at the zebra crossing, once
+## the cars stand, or at the light on green. Either way a card explains what went wrong, and you
+## try that kerb again.
 
 enum State { BRIEF, PLAY, DOOM, FLYING, LESSON, WIN }
 
@@ -12,6 +14,7 @@ const CARD_DELAY := 1.4
 const BRIEF_SEC := 1.2  ## demos confirm the errand card after this long
 const CURB_STICK := 0.3  ## at a corner, the other street's kerb takes over once it is this much nearer
 const MAIN_WARNING := "Hauptstraße! Hier geht man nie rüber.\nNimm die Brücke!"
+const COLLECTOR_WARNING := "Schulstraße! Rüber nur am Zebrastreifen\noder an der Ampel."
 
 var state := State.BRIEF
 var map: TownMap
@@ -34,6 +37,7 @@ var manual := false
 var _beacon: Node3D
 var _curb_road: Road  ## the street whose kerb the player is at; the look check is for it
 var _at_curb := false
+var _at_crossing := {}  ## the crossing over the Schulstraße the player waits at, or {}
 var _crossing: Road  ## the street the player is walking on
 var _last_off_road := Vector3.ZERO
 var _cause := {}
@@ -99,7 +103,7 @@ func _brief(i: int, title: String, lines: String, good: bool) -> void:
 	hud.show_card(title, lines, missions[i].rule, "Enter oder A: Los geht's", good)
 	_brief_timer = BRIEF_SEC
 	if Args.has("demo"):
-		autopilot = Autopilot.demo(Args.value("demo"), i)
+		_start_autopilot()
 
 
 func _respawn(pos: Vector3, yaw: float) -> void:
@@ -131,8 +135,21 @@ func _retry() -> void:
 	var p: Vector3 = map.walk(_cause.from - across * 0.6, Player.RADIUS, false)[0]
 	_respawn(p, atan2(-across.x, -across.z))
 	if autopilot:
-		autopilot = Autopilot.demo(Args.value("demo"), mission)
+		_start_autopilot()
 	_go()
+
+
+func _start_autopilot() -> void:
+	autopilot = Autopilot.demo(Args.value("demo"), mission)
+	if autopilot:
+		autopilot.check = _may_cross
+
+
+## For the autopilot: "zebra" once no car is coming to the zebra crossing, "green" on the green man.
+func _may_cross(what: String) -> bool:
+	if what == "green":
+		return traffic.signals.walk_ok()
+	return not traffic.signals.zebra_cars_coming(traffic.cars)
 
 
 func _physics_process(dt: float) -> void:
@@ -201,12 +218,26 @@ func _play(dt: float) -> void:
 		if _crossing.is_main():
 			_doom_main(across)
 			return
-		if _crossing != _curb_road:
+		var at := map.crossing_at(p) if _crossing.is_collector() else {}
+		if _crossing.is_collector() and at.is_empty():
+			_doom_rule("street", across)
+			return
+		if at.get("kind", "") == "ampel":
+			if not traffic.signals.walk_ok():
+				_doom_rule("red", across)
+				return
+		elif _crossing != _curb_road:
 			_doom("left", 0, across)
 			return
-		if not look.is_safe():
+		elif not look.is_safe():
 			_doom(look.missing_side(), look.progress(), across)
 			return
+	elif not _crossing.is_collector() and map.collector.contains(p) or \
+			_crossing.is_collector() and map.crossing_at(p).is_empty():
+		# onto the Schulstraße from a side street, or off the crossing along it
+		_crossing = map.collector
+		_doom_rule("street", _crossing.toward_centre(_last_off_road))
+		return
 	_update_hud(p)
 	if road != null:
 		var car := traffic.car_hitting(p, Player.RADIUS)
@@ -228,7 +259,11 @@ func _track_curb(p: Vector3, dt: float) -> void:
 	if road != _curb_road:
 		_curb_road = road
 		look.reset()
-	_at_curb = _curb_road != null and not _curb_road.is_main() and _kerb_dist(_curb_road, p) <= TownMap.CURB_ZONE
+	var near_kerb := _curb_road != null and _kerb_dist(_curb_road, p) <= TownMap.CURB_ZONE
+	_at_crossing = map.crossing_at(p, TownMap.CURB_ZONE) if near_kerb and _curb_road.is_collector() else {}
+	# at the Schulstraße, looking counts only at the zebra; the light says when to go
+	_at_curb = near_kerb and not _curb_road.is_main() and (not _curb_road.is_collector() or
+		_at_crossing.get("kind", "") == "zebra")
 	look.update(player.look_dir(), _across(p), _at_curb, dt)
 
 
@@ -254,13 +289,24 @@ func _entered_road(p: Vector3) -> Road:
 
 
 func _update_hud(p: Vector3) -> void:
-	if _crossing == null and _curb_road != null and _curb_road.is_main():
+	var off_road := _crossing == null and _curb_road != null
+	var ampel: bool = off_road and _at_crossing.get("kind", "") == "ampel"
+	hud.show_light(ampel, traffic.signals.walk_ok(), traffic.signals.requested)
+	if off_road and _curb_road.is_main():
 		hud.warn(MAIN_WARNING)
+		hud.show_curb(false, 0, false, "")
+	elif off_road and _curb_road.is_collector() and _at_crossing.is_empty() and \
+			_kerb_dist(_curb_road, p) <= TownMap.CURB_ZONE and player.look_dir().dot(_across(p)) > 0.3:
+		# facing the Schulstraße away from the crossings; walking along it stays quiet
+		hud.warn(COLLECTOR_WARNING)
 		hud.show_curb(false, 0, false, "")
 	else:
 		hud.warn("")
 		var turned := LookCheck.side_of(player.look_dir(), _across(p)) if _at_curb else ""
-		hud.show_curb(_at_curb and _crossing == null, look.progress(), look.is_safe(), turned)
+		var title := ""
+		if _at_crossing.get("kind", "") == "zebra" and traffic.signals.zebra_cars_coming(traffic.cars):
+			title = "Warte, bis die Autos stehen!"
+		hud.show_curb(_at_curb and _crossing == null, look.progress(), look.is_safe(), turned, title)
 	var to: Vector3 = _goal().pos - p
 	to.y = 0.0
 	hud.show_compass(player.look_dir().signed_angle_to(to.normalized(), Vector3.UP), to.length())
@@ -307,6 +353,18 @@ func _doom(side: String, step: int, across: Vector3) -> void:
 		"across": across, "from": _last_off_road}
 
 
+## Broke a rule of the Schulstraße ("street": not at a crossing, "red": against the light):
+## something comes down the near lane from the left.
+func _doom_rule(kind: String, across: Vector3) -> void:
+	var left := across.rotated(Vector3.UP, PI / 2)
+	var e := Punisher.find(Args.value("punish"))
+	if e.is_empty() or e.has("count"):
+		e = punisher.pick()
+	_summon(e, left, Punisher.SPAWN_DIST, 28.0)
+	_cause = {"kind": kind, "entry": e, "side_dir": left, "road": _crossing, "across": across,
+		"from": _last_off_road}
+
+
 ## Set foot on the Hauptstraße: a whole herd comes down the lanes from the left.
 func _doom_main(across: Vector3) -> void:
 	var left := across.rotated(Vector3.UP, PI / 2)
@@ -336,6 +394,10 @@ func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
 	var words := ["HIER NIE!", "Nimm die Brücke"]
 	if _cause.kind == "punish":
 		words = ["LINKS!" if _cause.side == "left" else "RECHTS!", "Hier hast du nicht geguckt"]
+	elif _cause.kind == "street":
+		words = ["NICHT HIER!", "Nur am Zebrastreifen"]
+	elif _cause.kind == "red":
+		words = ["ROT!", "Bei Rot bleibst du stehen"]
 	_knock(-side_dir, e.speed, side_dir, words, _cause.kind == "main")
 
 
@@ -377,6 +439,8 @@ func _lesson() -> void:
 		title = "Da kam ein Auto!"
 		lines = "Das Auto war schon zu nah.\nAutos können nicht sofort anhalten."
 		rule = "Warte, bis die Straße frei ist."
+		if _cause.road.is_collector():
+			rule = "Am Zebrastreifen: warte, bis die Autos stehen!"
 	else:
 		var e: Dictionary = _cause.entry
 		var name_text: String = e.name
@@ -384,6 +448,12 @@ func _lesson() -> void:
 		if _cause.kind == "main":
 			lines = "Du bist auf die Hauptstraße gelaufen.\nDa fahren so viele Autos, da kommt keiner heil rüber."
 			rule = "Über die Hauptstraße nie zu Fuß!\nNimm die Brücke."
+		elif _cause.kind == "street":
+			lines = "Du bist einfach so über die Schulstraße gelaufen.\nUnd schon kam %s." % name_text
+			rule = "Über die Schulstraße nur am Zebrastreifen\noder an der Ampel!"
+		elif _cause.kind == "red":
+			lines = "Die Ampel war rot. Bei Rot fahren die Autos.\nUnd schon kam %s." % name_text
+			rule = "Bei Rot: stehen bleiben.\nErst bei Grün gehen!"
 		else:
 			var word := "links" if _cause.side == "left" else "rechts"
 			if _cause.side == "left" and _cause.step == 2:
@@ -399,7 +469,7 @@ func _win() -> void:
 	state = State.WIN
 	player.controls = false
 	hud.show_play(false)
-	var lines := "Brötchen geholt, mit Mats gespielt, Bonbons gekauft\nund heil wieder zu Hause."
+	var lines := "Brötchen, Spielplatz, Bonbons, Eis und Oma:\nalles geschafft und heil wieder zu Hause."
 	if knocks > 0:
 		lines += "\n\nUnterwegs umgefahren: %d-mal" % knocks
 	hud.show_card("Geschafft!", lines, "Links, rechts, links: du kannst das!", "Enter oder A: Nochmal", true)

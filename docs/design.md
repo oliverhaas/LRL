@@ -40,11 +40,26 @@ and children want to see it again.
   (three kerbs). Each one adds a kerb or a rule.
 - A knock puts you back on the kerb where it went wrong.
 
+## Part 3: the Schulstraße
+
+- South of the quarter runs the Schulstraße, a collector street 7.5 m wide at 40 with more cars than
+  the side streets. The side streets end at it. Across it are the Eiscafé Venezia (a giant cone on a
+  pole) and the Grundschule; Oma lives on the near side, a little west.
+- It is crossed at exactly two places. At the zebra crossing (Zeichen 350 on both kerbs) a child
+  who waits at the kerb makes the cars stop, if they still can; you still look left, right, left,
+  and you go only once the cars stand. The HUD says "Warte, bis die Autos stehen!" while one is
+  still rolling. At the pedestrian light the button presses itself when you come to the kerb, the
+  cars get amber and red, and the green man shows for eight seconds. A small light on the HUD
+  repeats what the light shows.
+- Anywhere else, stepping onto the Schulstraße is "NICHT HIER!": a punisher from the left, looking
+  or not. Walking off the zebra along the road counts too. Crossing at red is "ROT!".
+- Three more errands: Eis essen (to the zebra, then the ice-cream parlour), Zu Oma (back over at the
+  light), Ab nach Hause (two side-street kerbs). "Achtung Kinder" signs warn the drivers before the
+  school.
+
 ## Later lessons (ideas)
 
-- Zebra crossing: cars stop, but only if you wait until they do.
-- Traffic lights: green man, red man, and the car that runs a late amber.
+- Traffic lights: the car that runs a late amber.
 - Parked cars: step out to the edge of the parked car and look from there.
 - A ball rolls into the street.
 - A car backs out of a driveway.
-- A traffic light on a bigger collector street.

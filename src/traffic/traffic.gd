@@ -2,14 +2,19 @@ class_name Traffic
 extends Node3D
 ## Right-hand traffic. A few cars potter through the quiet streets at 30, turning at the junctions
 ## and taking turns to cross them; on the Hauptstraße four lanes of cars and lorries rush past at 50.
+## The Schulstraße has more cars than the side streets, at 40, and they stop at its zebra crossing
+## and its pedestrian light (Signals).
 
 const RESIDENTIAL_CARS := 6
 const RESIDENTIAL_SPEED := 8.3  ## 30 km/h
+const COLLECTOR_SPEED := 11.0  ## 40 km/h
+const COLLECTOR_GAP := [3.5, 8.0]  ## seconds between cars coming into the Schulstraße, each way
 const TURN_SPEED := 4.5
 const MAIN_SPEED := [14.5, 12.5]  ## inner and outer lane
 const TRUCK_SHARE := 0.3
 
 var map: TownMap
+var signals: Signals
 var enabled := true
 ## Everyone brakes to a stop and no new cars come (while something is knocking the player over).
 var halted := false
@@ -19,12 +24,15 @@ var rng := RandomNumberGenerator.new()
 var owners := {}
 
 var _main_timers := {}
+var _collector_timers := {1: 0.0, -1: 2.0}
 var _spawn_timer := 0.0
 var _engine_stream: AudioStreamWAV
 
 
 func _init(town_map: TownMap) -> void:
 	map = town_map
+	signals = Signals.new(map)
+	add_child(signals)
 
 
 func _ready() -> void:
@@ -48,11 +56,19 @@ func prefill(keep_clear: Vector3) -> void:
 		while s < main.to - 20.0:
 			_spawn_main(key.x, key.y, s if key.x > 0 else main.to - (s - main.from))
 			s += rng.randf_range(28.0, 70.0)
+	var col := map.collector
+	for d in [1, -1]:
+		var s := col.from + rng.randf_range(0.0, 20.0)
+		while s < col.to - 10.0:
+			var p := col.point(s, col.lane_offset(d), TownMap.ROAD_Y)
+			if p.distance_to(keep_clear) > 35.0 and not _near_junction(p, 9.0) and not _near_car(p, 14.0):
+				_spawn_collector(d, s)
+			s += rng.randf_range(35.0, 70.0)
 	var tries := 0
 	while _residential_count() < RESIDENTIAL_CARS and tries < 200:
 		tries += 1
 		var r: Road = map.roads[rng.randi() % map.roads.size()]
-		if r.is_main():
+		if r.is_main() or r.is_collector():
 			continue
 		var d := 1 if rng.randf() < 0.5 else -1
 		var s := rng.randf_range(maxf(r.from, -110.0) + 6.0, minf(r.to, 110.0) - 6.0)
@@ -65,6 +81,7 @@ func prefill(keep_clear: Vector3) -> void:
 func clear() -> void:
 	for c in cars:
 		c.release(owners)
+		signals.forget(c)
 		c.queue_free()
 	cars.clear()
 	owners.clear()
@@ -84,10 +101,11 @@ func make_way(p: Vector3, reach := 28.0) -> void:
 func tick(dt: float, walker: Variant) -> void:
 	if enabled and not halted:
 		_spawn_more(dt)
+	signals.tick(dt, walker)
 	var on_road: Variant = walker if walker != null and map.road_at(walker) != null else null
 	for c in cars:
 		c.halted = halted
-		c.tick(dt, _leader_gap(c), on_road, owners)
+		c.tick(dt, minf(_leader_gap(c), signals.stop_gap(c)), on_road, owners)
 	for c in cars.duplicate():
 		if c.path.is_empty() and c.leaving:
 			_remove(c)
@@ -110,6 +128,14 @@ func _spawn_more(dt: float) -> void:
 		if _main_timers[key] <= 0.0:
 			_main_timers[key] = rng.randf_range(1.4, 2.4) if rng.randf() < 0.4 else rng.randf_range(3.0, 7.0)
 			_spawn_main(key.x, key.y, main.from if key.x > 0 else main.to)
+	var col := map.collector
+	for d in _collector_timers:
+		_collector_timers[d] -= dt
+		if _collector_timers[d] <= 0.0:
+			_collector_timers[d] = rng.randf_range(COLLECTOR_GAP[0], COLLECTOR_GAP[1])
+			var s := col.from if d > 0 else col.to
+			if not _near_car(col.point(s, col.lane_offset(d)), 14.0):
+				_spawn_collector(d, s)
 	_spawn_timer -= dt
 	if _spawn_timer <= 0.0 and _residential_count() < RESIDENTIAL_CARS:
 		_spawn_timer = rng.randf_range(2.0, 6.0)
@@ -136,11 +162,21 @@ func _spawn_main(d: int, lane: int, s: float) -> void:
 func _spawn_residential(r: Road, d: int, s: float) -> void:
 	var model: String = Car.MODELS[rng.randi() % Car.MODELS.size()]
 	var p := r.point(s, r.lane_offset(d), TownMap.ROAD_Y)
-	var c := _make_car(model, p, r.axis() * d, RESIDENTIAL_SPEED + rng.randf_range(-0.8, 0.6))
+	var temper := rng.randf_range(-0.8, 0.6)
+	var c := _make_car(model, p, r.axis() * d, _speed_on(r) + temper)
+	c.temper = temper
 	c.plan_road = r
 	c.plan_dir = d
 	c.plan_s = s
 	_extend(c)
+
+
+func _spawn_collector(d: int, s: float) -> void:
+	_spawn_residential(map.collector, d, s)
+
+
+func _speed_on(r: Road) -> float:
+	return COLLECTOR_SPEED if r.is_collector() else RESIDENTIAL_SPEED
 
 
 func _make_car(model: String, p: Vector3, facing: Vector3, cruise: float, scale_by := Car.SCALE) -> Car:
@@ -154,14 +190,16 @@ func _make_car(model: String, p: Vector3, facing: Vector3, cruise: float, scale_
 
 func _remove(c: Car) -> void:
 	c.release(owners)
+	signals.forget(c)
 	cars.erase(c)
 	c.queue_free()
 
 
+## Cars on the side streets, or on their way into one.
 func _residential_count() -> int:
 	var n := 0
 	for c in cars:
-		if c.plan_road != null:
+		if c.plan_road != null and not c.plan_road.is_collector():
 			n += 1
 	return n
 
@@ -187,9 +225,11 @@ func _extend(c: Car) -> void:
 	var beyond: float = next.s + d * (half + 2.0)
 	if beyond > r.from and beyond < r.to:
 		options.append_array([0, 0])  # straight on, twice as likely
+	# off the Schulstraße into the side streets only while they are quiet
+	var may_turn := not (r.is_collector() and _residential_count() >= RESIDENTIAL_CARS)
 	for od in [1, -1]:
 		var exit_s: float = r.centre + od * (r.width * 0.5 + 2.0)
-		if exit_s > other.from and exit_s < other.to:
+		if may_turn and exit_s > other.from and exit_s < other.to:
 			options.append(od)
 	if options.is_empty():
 		c.leaving = true
@@ -208,7 +248,7 @@ func _extend(c: Car) -> void:
 	for i in range(1, 8):
 		var t := i / 8.0
 		c.add_point(entry.lerp(corner, t).lerp(corner.lerp(exit, t), t), TURN_SPEED)
-	c.add_point(exit, TURN_SPEED, -(j + 1))
+	c.add_point(exit, TURN_SPEED, -(j + 1), _speed_on(other) + c.temper)
 	c.plan_road = other
 	c.plan_dir = pick
 	c.plan_s = exit_s

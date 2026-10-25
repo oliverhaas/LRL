@@ -19,11 +19,13 @@ var speed := 8.3
 var half_length := 1.7
 var half_width := 1.0
 var heading := Vector3(0, 0, 1)
-## The rest of the route: points, and for each a speed limit and a junction mark (+n: entering
-## junction n-1 here, -n: leaving it, 0: nothing).
+## The rest of the route: points, and for each a speed limit, a junction mark (+n: entering
+## junction n-1 here, -n: leaving it, 0: nothing) and a new cruising speed from there on (0: keep).
 var path: Array[Vector3] = []
 var limits: Array[float] = []
 var marks: Array[int] = []
+var cruises: Array[float] = []
+var temper := 0.0  ## this driver's speed above or below the limit
 ## Where the planned route ends: on which road, which way, and where along it.
 var plan_road: Road
 var plan_dir := 1
@@ -56,10 +58,11 @@ func setup(model: String, pos: Vector3, facing: Vector3, cruise_speed: float, sc
 	half_width = 1.0 * scale_by / SCALE
 
 
-func add_point(p: Vector3, limit: float, mark := 0) -> void:
+func add_point(p: Vector3, limit: float, mark := 0, new_cruise := 0.0) -> void:
 	path.append(p)
 	limits.append(limit)
 	marks.append(mark)
+	cruises.append(new_cruise)
 
 
 func add_engine_sound(stream: AudioStream) -> void:
@@ -171,9 +174,12 @@ func _advance(step: float, owners: Dictionary) -> void:
 			if marks[0] < 0 and holds == -marks[0] - 1:
 				owners.erase(holds)
 				holds = -1
+			if cruises[0] > 0.0:
+				cruise = cruises[0]
 			path.pop_front()
 			limits.pop_front()
 			marks.pop_front()
+			cruises.pop_front()
 		else:
 			position += to / l * step
 			step = 0.0

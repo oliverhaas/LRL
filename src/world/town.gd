@@ -2,8 +2,9 @@ class_name Town
 extends Node3D
 ## Builds the neighbourhood from a TownMap: streets with sidewalks and kerbs, houses with front
 ## gardens behind hedges and fences, trees and lamps, the footbridge over the Hauptstraße, the square
-## with the shops, home, the bakery and the playground. Repeated small things (fences, trees, hedges,
-## kerbs) are drawn as MultiMeshes.
+## with the shops, home, the bakery and the playground; along the Schulstraße the zebra crossing, the
+## markings at the light, the ice-cream parlour, Oma's house and the school. Repeated small things
+## (fences, trees, hedges, kerbs, road paint) are drawn as MultiMeshes.
 
 const SUBURB := "res://assets/kenney/suburban/"
 const CITY := "res://assets/kenney/city/"
@@ -49,6 +50,7 @@ func _ready() -> void:
 			"plaza":
 				_square(b)
 	_lamps()
+	_crossings()
 	_barriers()
 	_far_away()
 	var bridge := preload("res://src/world/bridge_model.gd").new()
@@ -81,9 +83,16 @@ func ground_material(kind: int, road: Road = null) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://src/world/shaders/ground.gdshader")
 		m.set_shader_parameter("kind", kind)
-		if road and road.is_main():
+		if road and (road.is_main() or road.is_collector()):
+			m.set_shader_parameter("marks", 1 if road.is_main() else 2)
 			m.set_shader_parameter("road_centre", road.centre)
 			m.set_shader_parameter("road_width", road.width)
+			var gaps := PackedVector2Array()
+			for c in TownMap.CROSSINGS:
+				gaps.append(Vector2(c.x, TownMap.CROSSING_HALF + 4.0))
+			for s in TownMap.STREETS_Z:
+				gaps.append(Vector2(s[1], TownMap.STREET_W * 0.5 + 1.0))
+			m.set_shader_parameter("line_gaps", gaps)
 		_mats[key] = m
 	return _mats[key]
 
@@ -171,8 +180,12 @@ func _ground() -> void:
 
 
 func _streets() -> void:
+	var edge := map.collector.centre - map.collector.width * 0.5
 	for r in map.roads:
-		slab(r.rect(), -0.15, RY, 0, r)
+		var rect := r.rect()
+		if not r.along_x and rect.end.y > edge:
+			rect.size.y = edge - rect.position.y  # stop at the Schulstraße, so its markings show
+		slab(rect, -0.15, RY, 0, r)
 
 
 ## The four edges of a block: where the kerb runs, the lot edge behind the sidewalk, which way is
@@ -252,7 +265,12 @@ func _frontage(e: Dictionary, playground_block: bool) -> void:
 			var door: Vector3 = map.spots[spot].door
 			gaps.append([(door.x if e.along_x else door.z) - 0.8, (door.x if e.along_x else door.z) + 0.8])
 		var drive := 0.0
-		if l[2] and spot == "":
+		if l[2] and spot == "" and _beside_school(e, sc):
+			# the schoolyard: a few trees behind the fence
+			for k in 3:
+				batch(SUBURB + "tree-small.glb", _edge_point(e, s0 + (s1 - s0) * (k + 0.5) / 3.0, e.line) - \
+					(e.out as Vector3) * (6.0 + 4.0 * (k % 2)), 9.0, k * 1.7)
+		elif l[2] and spot == "":
 			var house := _house(e, sc, s1 - s0)
 			if house and _rng.randf() < 0.35:
 				drive = _driveway(e, house, s0, s1)
@@ -263,7 +281,19 @@ func _frontage(e: Dictionary, playground_block: bool) -> void:
 			_home(e, sc)
 		elif spot == "baeckerei":
 			_bakery(e, sc)
+		elif spot == "eisdiele":
+			_ice_cream(e, sc)
+		elif spot == "oma":
+			_oma(e, sc)
+		elif spot == "schule":
+			_school(e, sc)
 		_fence(e, s0, s1, gaps, spot)
+
+
+## The school is wider than its lot; the lots on either side are its yard.
+func _beside_school(e: Dictionary, sc: float) -> bool:
+	var door: Vector3 = map.spots.schule.door
+	return e.along_x and absf(door.z - e.line) < TownMap.SIDEWALK and absf(sc - door.x) < 17.0
 
 
 func _spot_on(e: Dictionary, s0: float, s1: float) -> String:
@@ -364,9 +394,9 @@ func _backyard_trees(lot: Rect2) -> void:
 ## Hedge, picket fence or low wall along the lot line, with gaps.
 func _fence(e: Dictionary, s0: float, s1: float, gaps: Array, spot: String) -> void:
 	var style := _rng.randi() % 3
-	if spot == "zuhause":
+	if spot == "zuhause" or spot == "oma":
 		style = 1
-	elif spot == "baeckerei":
+	elif spot == "baeckerei" or spot == "eisdiele":
 		return  # the shop front stands right at the sidewalk
 	var pieces := [[s0, s1]]
 	for g in gaps:
@@ -436,6 +466,104 @@ func _bakery(e: Dictionary, sc: float) -> void:
 	var door: Vector3 = map.spots.baeckerei.door
 	shop.position = door - (e.out as Vector3) * 0.6
 	shop.rotation.y = facing_yaw(e.out) + PI
+
+
+func _ice_cream(e: Dictionary, sc: float) -> void:
+	var n := _house(e, sc, 16.0, CITY + "building-d.glb", 0.15, 8.0)
+	if n:
+		Facades.paint_with(n, Color(0.75, 0.9, 0.95), Color(0.85, 0.35, 0.55), true)
+	var shop := Shopfront.new()
+	shop.title = "EISCAFÉ VENEZIA"
+	shop.stripe = Color(0.9, 0.35, 0.55)
+	shop.cone = true
+	add_child(shop)
+	var door: Vector3 = map.spots.eisdiele.door
+	shop.position = door - (e.out as Vector3) * 0.6
+	shop.rotation.y = facing_yaw(e.out) + PI
+	# tables out front, with parasols
+	var along: Vector3 = (e.out as Vector3).cross(Vector3.UP)
+	for side in [-1.0, 1.0]:
+		var t: Vector3 = door - (e.out as Vector3) * 0.2 + along * side * 4.2
+		box(7, t + Vector3(0, 0.75, 0), Vector3(0.8, 0.06, 0.8))
+		box(7, t + Vector3(0, 0.37, 0), Vector3(0.08, 0.75, 0.08))
+		box(7, t + Vector3(0, 1.3, 0), Vector3(0.05, 1.2, 0.05))
+		var parasol := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.02
+		cone.bottom_radius = 1.1
+		cone.height = 0.45
+		parasol.mesh = cone
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.98, 0.95, 0.85) if side < 0 else Color(0.95, 0.45, 0.6)
+		parasol.material_override = mat
+		parasol.position = t + Vector3(0, 2.0, 0)
+		add_child(parasol)
+
+
+func _oma(e: Dictionary, sc: float) -> void:
+	var n := _house(e, sc, 16.0, "k")
+	if n:
+		Facades.paint_with(n, Color(0.98, 0.78, 0.82), Color(0.45, 0.3, 0.32))
+	var door: Vector3 = map.spots.oma.door
+	var inward := -(e.out as Vector3)
+	var gate := door + inward * 0.6
+	box(1, gate + inward * 2.4 + Vector3(0, 0.02, 0), Vector3(1.4, 0.03, 4.6), facing_yaw(e.out))
+	var sign := Shopfront.board("OMA", Color(1.0, 0.97, 0.9), Color(0.75, 0.3, 0.5), 1.4, 0.55)
+	add_child(sign)
+	sign.position = gate + Vector3(0, 2.2, 0)
+	sign.rotation.y = facing_yaw(e.out) + PI
+	for side in [-1.0, 1.0]:
+		var post: Vector3 = gate + (e.out as Vector3).cross(Vector3.UP) * side * 1.0
+		box(7, post + Vector3(0, 1.1, 0), Vector3(0.14, 2.2, 0.14))
+	# flowers along the fence
+	for k in 6:
+		var f := gate + (e.out as Vector3).cross(Vector3.UP) * (k - 2.5) * 1.6 + inward * 0.9
+		if absf(k - 2.5) > 1.0:
+			batch(SUBURB + "planter.glb", f, 3.0, 0.0)
+
+
+func _school(e: Dictionary, sc: float) -> void:
+	var n := _house(e, sc, 30.0, CITY + "building-e.glb", 3.0, 12.0)
+	if n:
+		Facades.paint_with(n, Color(0.97, 0.82, 0.55), Color(0.6, 0.28, 0.22), true)
+	var door: Vector3 = map.spots.schule.door
+	var sign := Shopfront.board("GRUNDSCHULE", Color(1.0, 0.98, 0.92), Color(0.2, 0.45, 0.8), 6.0, 1.1)
+	add_child(sign)
+	sign.position = door - (e.out as Vector3) * 0.6 + Vector3(0, 2.9, 0)
+	sign.rotation.y = facing_yaw(e.out) + PI
+	var along: Vector3 = (e.out as Vector3).cross(Vector3.UP)
+	for side in [-1.0, 1.0]:
+		var post: Vector3 = door - (e.out as Vector3) * 0.6 + along * side * 3.1
+		box(7, post + Vector3(0, 1.45, 0), Vector3(0.16, 2.9, 0.16))
+
+
+# --- the crossings over the Schulstraße ---------------------------------------------------------
+
+func _crossings() -> void:
+	var r := map.collector
+	var y := RY + 0.004
+	for c in TownMap.CROSSINGS:
+		var x: float = c.x
+		var half := TownMap.CROSSING_HALF
+		if c.kind == "zebra":
+			# stripes along the road, half a metre wide and apart, over its full width
+			var n := int(r.width)
+			for k in n:
+				box(8, Vector3(x, y, r.centre + (k - (n - 1) * 0.5)), Vector3(half * 2.0, 0.012, 0.5))
+		else:
+			# dashed edges of the crossing, and a stop line in each lane before it
+			for side in [-1.0, 1.0]:
+				var z := r.centre - r.width * 0.5 + 0.3
+				while z < r.centre + r.width * 0.5 - 0.3:
+					box(8, Vector3(x + side * half, y, z + 0.25), Vector3(0.14, 0.012, 0.5))
+					z += 0.75
+			for d in [1.0, -1.0]:
+				var lane := r.centre + r.lane_offset(int(d))
+				box(8, Vector3(x - d * (half + Signals.STOP_BACK), y, lane), Vector3(0.35, 0.012, r.width * 0.5 - 0.2))
+	for s in map.road_signs:
+		var tex: Texture2D = Signs.zebra() if s.kind == "zebra" else Signs.children()
+		var size := Vector2(0.62, 0.62) if s.kind == "zebra" else Vector2(0.72, 0.66)
+		add_child(Signs.post(tex, size, s.pos, s.face))
 
 
 # --- grass strip, square, lamps ----------------------------------------------------------------
@@ -528,7 +656,7 @@ func _lamps() -> void:
 func _barriers() -> void:
 	var bx := TownMap.BOUNDS
 	for r in map.roads:
-		if r.is_main():
+		if r.is_main() or not r.along_x and r.to < bx.end.y:
 			continue
 		for side in [-1.0, 1.0]:
 			var off: float = side * (r.width * 0.5 + TownMap.SIDEWALK * 0.5)

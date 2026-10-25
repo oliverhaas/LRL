@@ -24,14 +24,24 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   the map (MultiMesh batches); playground, bridge model, shop fronts, facades, beacon, pedestrians.
 - `src/player/player.gd`: first-person walker without physics; `map.walk()` keeps it out of lots.
 - `src/traffic/`: cars follow point paths; `traffic.gd` plans turns at junctions and reserves them.
+  `signals.gd` runs the zebra crossing and the pedestrian light on the Schulstraße: it gives cars a
+  stop gap (same terms as the gap to the car in front) and builds the light. `signs.gd` (in
+  `src/world/`) draws road signs and the little light man into images.
 - `src/game/`: missions (errands), look check, punisher, knockout, autopilot (`ROUTES`), puff, sfx.
+  Autopilot `{"wait": "zebra"|"green"}` steps stand still until `autopilot.check` says go; tests that
+  drive careful routes over the Schulstraße set `check = game._may_cross`.
 - `src/ui/`: HUD (errand title, compass, kerb chips, Hauptstraße warning, cards, lesson banner).
 
 ## Conventions and gotchas
 
 - yaw 0 looks north (-Z), positive yaw turns left; `look_dir() = (-sin yaw, 0, -cos yaw)`.
-- Right-hand traffic: `road.lane_offset(dir, lane)`, lane 0 is the inner one. Hauptstraße along X at
-  z = -62; residential streets 6 m wide. North (-Z) is the Hauptstraße, the square and the shop.
+- Right-hand traffic: `road.lane_offset(dir, lane)`, lane 0 is the inner one; along X, eastbound
+  (+1) drives in the +Z half. Hauptstraße along X at z = -62; residential streets 6 m wide;
+  Schulstraße (`map.collector`, Kind COLLECTOR) along X at z = 124, 7.5 m, with
+  `TownMap.CROSSINGS` (zebra x = 30, ampel x = -30). North (-Z) is the Hauptstraße, the square and
+  the shop; south is the Schulstraße with the ice-cream parlour, the school and Oma.
+- New `class_name` scripts need `~/godot/godot --headless --path . --editor --quit` once before
+  headless runs find them.
 - Autopilot look spots must stand within `TownMap.CURB_ZONE` (1.3 m) of the kerb, or looks don't
   count. Looks turn 1.4 rad, never 90 degrees, so the swing never goes round the back.
 - Kenney scales: road tiles x10 (10 m), buildings x10 with fronts facing -Z, cars x1.35 facing +Z,
