@@ -48,6 +48,10 @@ const PARK_WEST := [["delivery", 3.25], ["sedan", 2.55], ["suv-luxury", 2.85], [
 const PARK_EAST := [["suv", 2.55], ["sedan-sports", 2.55], ["van", 2.75], ["sedan", 2.55],
 	["hatchback-sports", 2.85], ["suv-luxury", 2.85]]
 const PARK_GAPS := [0.9, 1.2, 0.8, 1.4, 1.0]
+## Paul's driveway on the Gartenstraße: where its middle meets the sidewalk (on the lot line) and
+## the way in, toward the house. His dad backs the car out of it over the sidewalk.
+const DRIVEWAY := {"at": Vector3(-5.5, SIDEWALK_Y, 89.0), "in": Vector3(-1, 0, 0)}
+const DRIVEWAY_W := 2.8
 
 var roads: Array[Road] = []
 var main_road: Road
@@ -125,6 +129,7 @@ func _init() -> void:
 		"eisdiele": {"door": Vector3(39.8, SIDEWALK_Y, south_door), "yaw": 0.0},
 		"schule": {"door": Vector3(-39.8, SIDEWALK_Y, south_door), "yaw": 0.0},
 		"oma": {"door": Vector3(-46.3, SIDEWALK_Y, north_door), "yaw": PI},
+		"paul": {"door": Vector3(-4.9, SIDEWALK_Y, 98.0), "yaw": -PI / 2},
 		"briefkasten": {"door": Vector3(-30.0, SIDEWALK_Y, STREETS_X[2][1] - STREET_W * 0.5 - 1.1), "yaw": PI},
 	}
 	_find_junctions()
@@ -206,6 +211,15 @@ func crossing_posts(c: Dictionary) -> Array:
 		{"pos": Vector3(c.x + CROSSING_HALF + 0.6, SIDEWALK_Y, north), "cars": Vector3(1, 0, 0), "across": Vector3(0, 0, 1)},
 		{"pos": Vector3(c.x - CROSSING_HALF - 0.6, SIDEWALK_Y, south), "cars": Vector3(-1, 0, 0), "across": Vector3(0, 0, -1)},
 	]
+
+
+## Is p on the sidewalk in front of Paul's driveway, where a car backing out crosses (grown by margin)?
+func in_driveway_mouth(p: Vector3, margin := 0.0) -> bool:
+	var at: Vector3 = DRIVEWAY.at
+	var inward: Vector3 = DRIVEWAY.in
+	var across := (p - at).dot(-inward)  # from the lot line out toward the street
+	var along := (p - at).dot(inward.cross(Vector3.UP))
+	return across > -margin and across < SIDEWALK + margin and absf(along) < DRIVEWAY_W * 0.5 + margin
 
 
 ## The stretch of parked cars whose side of the street p is on (road or sidewalk), or {}.

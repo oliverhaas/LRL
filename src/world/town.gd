@@ -289,6 +289,10 @@ func _frontage(e: Dictionary, playground_block: bool) -> void:
 			_ice_cream(e, sc)
 		elif spot == "oma":
 			_oma(e, sc)
+		elif spot == "paul":
+			_paul(e, s1)
+			var drive_s: float = TownMap.DRIVEWAY.at.z
+			gaps.append([drive_s - TownMap.DRIVEWAY_W * 0.5 - 0.1, drive_s + TownMap.DRIVEWAY_W * 0.5 + 0.1])
 		elif spot == "schule":
 			_school(e, sc)
 		_fence(e, s0, s1, gaps, spot)
@@ -526,6 +530,68 @@ func _oma(e: Dictionary, sc: float) -> void:
 		var f := gate + (e.out as Vector3).cross(Vector3.UP) * (k - 2.5) * 1.6 + inward * 0.9
 		if absf(k - 2.5) > 1.0:
 			batch(SUBURB + "planter.glb", f, 3.0, 0.0)
+
+
+## Paul's house beside his driveway (the car on it is the Ausparker's), balloons at the gate for his
+## birthday and Paul waiting there.
+func _paul(e: Dictionary, s1: float) -> void:
+	var drive: Vector3 = TownMap.DRIVEWAY.at
+	var inward := -(e.out as Vector3)
+	var s0: float = drive.z + TownMap.DRIVEWAY_W * 0.5 + 0.6
+	for model in ["e", "h", "b", "a"]:
+		var n := _house(e, (s0 + s1) * 0.5, s1 - s0, model)
+		if n:
+			Facades.paint_with(n, Color(0.72, 0.9, 0.82), Color(0.32, 0.42, 0.62))
+			break
+	box(7, drive + Vector3(0, 0.02, 0) + inward * 3.5, Vector3(TownMap.DRIVEWAY_W, 0.03, 7.0), PI / 2)
+	var door: Vector3 = map.spots.paul.door
+	var gate := door + inward * 0.6
+	box(1, gate + inward * 2.4 + Vector3(0, 0.02, 0), Vector3(1.4, 0.03, 4.6), facing_yaw(e.out))
+	var sign := Shopfront.board("PAUL", Color(1.0, 0.97, 0.9), Color(0.25, 0.5, 0.8), 1.6, 0.55)
+	add_child(sign)
+	sign.position = gate + Vector3(0, 2.2, 0)
+	sign.rotation.y = facing_yaw(e.out) + PI
+	var side_axis := (e.out as Vector3).cross(Vector3.UP)
+	var colours := [Color(0.95, 0.25, 0.3), Color(1.0, 0.8, 0.2), Color(0.3, 0.55, 0.95), Color(0.5, 0.8, 0.35)]
+	for side in [-1.0, 1.0]:
+		var post: Vector3 = gate + side_axis * side * 1.0
+		box(7, post + Vector3(0, 1.1, 0), Vector3(0.14, 2.2, 0.14))
+		for k in 2:
+			_balloon(post + Vector3(0, 2.2, 0), side_axis * side * (0.25 + k * 0.35) + Vector3(0, 0.9 + k * 0.35, 0),
+				colours[(k + (2 if side > 0 else 0)) % colours.size()])
+	var paul: Node3D = load("res://assets/kenney/characters/character-male-d.glb").instantiate()
+	paul.scale = Vector3.ONE * 1.9
+	paul.position = gate + inward * 1.4 + Vector3(0, 0, 0)
+	paul.rotation.y = facing_yaw(e.out) + PI
+	add_child(paul)
+	var players := paul.find_children("*", "AnimationPlayer", true, false)
+	if players.size() > 0:
+		var anim: Animation = (players[0] as AnimationPlayer).get_animation("idle")
+		if anim:
+			anim.loop_mode = Animation.LOOP_LINEAR
+			(players[0] as AnimationPlayer).play("idle")
+
+
+## A balloon on a string tied at `at`, floating `rise` above it.
+func _balloon(at: Vector3, rise: Vector3, colour: Color) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = colour
+	mat.roughness = 0.3
+	var ball := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.24
+	sphere.height = 0.56
+	ball.mesh = sphere
+	ball.material_override = mat
+	add_child(ball)
+	ball.position = at + rise
+	var string := MeshInstance3D.new()
+	var line := BoxMesh.new()
+	line.size = Vector3(0.015, rise.length(), 0.015)
+	string.mesh = line
+	add_child(string)
+	string.position = at + rise * 0.5
+	string.basis = Basis(Quaternion(Vector3.UP, rise.normalized()))
 
 
 func _school(e: Dictionary, sc: float) -> void:

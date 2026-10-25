@@ -171,6 +171,16 @@ def engine_loop():
     return (x * wobble + noise)
 
 
+def reverse_beep():
+    # one second, two beeps; whole-numbered partials so the loop has no click
+    t = t_axis(1.0)
+    n = len(t)
+    tone = osc(np.full(n, 1250), "square") * 0.6 + osc(np.full(n, 2500), "sine") * 0.4
+    gate = ((t % 0.5) < 0.24).astype(float)
+    gate = lowpass(gate, 200, 1)
+    return lowpass(tone, 4000) * gate
+
+
 def city_loop():
     sec = 8.0
     t = t_axis(sec)
@@ -201,6 +211,7 @@ def main():
     save("whoosh", whoosh(), 0.7)
     save("engine_loop", engine_loop(), 0.8)
     save("city_loop", city_loop(), 0.5)
+    save("reverse_beep", reverse_beep(), 0.5)
     print("wrote", len(list(OUT.glob("*.wav"))), "sounds to", OUT)
 
 

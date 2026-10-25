@@ -85,7 +85,21 @@ and children want to see it again.
   in the sandpit instead.
 - Knocked over, the child is back at the kerb and the ball still waits across the street.
 
+## Part 6: Ausparken
+
+- A new errand 6, Zu Paul: it is Paul's birthday and the child brings him his present. He lives
+  down the Gartenstraße in the mint house with the balloons and a driveway.
+- When the child comes along the sidewalk, Paul's dad starts backing out: white reversing lights,
+  a beeper, then the car rolls backwards over the sidewalk and round into the near lane, stops and
+  drives off as ordinary traffic. The HUD says "Das Auto fährt rückwärts raus! Bleib stehen und
+  warte."; when it is off the sidewalk, "Jetzt ist der Weg frei!".
+- Walking behind it while the lights are on is "RÜCKWÄRTS!": the car vanishes in a puff and the
+  punisher comes out of the driveway backwards. The lesson: "Weißes Licht am Auto? Stehen bleiben!
+  Warte, bis es weggefahren ist."
+- Knocked over, the child is back on the sidewalk before the driveway and the car is parked again.
+- Pedestrians now step round the child (also when it comes up behind them) and stop if there is
+  no room. They wait in front of the driveway too while the car backs out.
+
 ## Later lessons (ideas)
 
 - Traffic lights: the car that runs a late amber.
-- A car backs out of a driveway.

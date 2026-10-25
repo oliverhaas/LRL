@@ -121,10 +121,15 @@ func tick(dt: float, leader_gap: float, walker: Variant, owners: Dictionary) -> 
 	speed = move_toward(speed, want, rate * dt)
 	_advance(speed * dt, owners)
 	rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), 1.0 - exp(-dt * 14.0))
-	for w in _wheels:
-		w.rotate_object_local(Vector3.RIGHT, speed * dt / _wheel_r)
+	roll(speed * dt)
 	if _engine:
 		_engine.pitch_scale = 0.7 + speed / maxf(cruise, 1.0) * 0.5
+
+
+## Turns the wheels for `dist` metres of driving (negative: backwards).
+func roll(dist: float) -> void:
+	for w in _wheels:
+		w.rotate_object_local(Vector3.RIGHT, dist / _wheel_r)
 
 
 ## Free road left on the route: the length of the path ahead.

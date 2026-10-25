@@ -2,7 +2,7 @@ class_name Autopilot
 extends RefCounted
 ## Scripted walking for demos, screenshots and tests. Each step sets a move and/or a yaw and lasts for
 ## some seconds, walks to a point (within "near", default 0.4 m), or waits until `check` says it may
-## cross ("zebra", "green").
+## go on ("zebra", "green", "driveway").
 
 const Y := TownMap.SIDEWALK_Y
 ## How far the head turns for a look: well past LookCheck.TURN_DEG, and short of 90 degrees so the
@@ -23,7 +23,9 @@ const ROUTES := [
 		{"to": Vector3(-4.3, Y, 11.0)}, {"to": Vector3(-8.0, Y, 12.4)}, {"look": PI}, {"to": Vector3(-8.0, Y, 20.2)},
 		{"to": Vector3(-4.4, Y, 20.5)}, {"to": Vector3(-4.9, Y, 41.6)}],
 	[{"to": Vector3(-4.3, Y, 63.5)}, {"to": Vector3(-8.0, Y, 64.4)}, {"look": PI}, {"to": Vector3(-8.0, Y, 71.6)},
-		{"to": Vector3(-4.3, Y, 72.5)}, {"to": Vector3(-3.6, Y, 110.0)}, {"look": -PI / 2}, {"to": Vector3(4.3, Y, 110.0)},
+		{"to": Vector3(-4.3, Y, 72.5)}, {"to": Vector3(-4.3, Y, 84.4)}, {"wait": "driveway", "yaw": PI},
+		{"to": Vector3(-4.5, Y, 98.0)}],
+	[{"to": Vector3(-3.6, Y, 110.0)}, {"look": -PI / 2}, {"to": Vector3(4.3, Y, 110.0)},
 		{"to": Vector3(4.3, Y, 118.6)}, {"to": Vector3(30.0, Y, 118.6)}, {"to": Vector3(30.0, Y, 119.6)},
 		{"wait": "zebra", "yaw": PI}, {"look": PI}, {"wait": "zebra", "yaw": PI}, {"to": Vector3(30.0, Y, 128.6)},
 		{"to": Vector3(39.8, Y, 129.6)}],

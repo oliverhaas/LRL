@@ -2,7 +2,8 @@ extends GutTest
 ## The whole game driven by the autopilot, without traffic: careless gets knocked over and taught,
 ## careful runs every errand, the Hauptstraße always ends badly and the bridge is the way over. The
 ## Schulstraße only at the zebra (after looking) or at the light on green. Between parked cars,
-## looking counts only from their edge. Mats's ball rolls onto the street: never run after it.
+## looking counts only from their edge. Mats's ball rolls onto the street: never run after it. A car
+## backing out of a driveway: wait until it is gone.
 
 const MainScene := preload("res://src/main.tscn")
 const MainScript := preload("res://src/main.gd")
@@ -251,3 +252,36 @@ func test_running_after_the_ball() -> void:
 	assert_true(_run_until(MainScript.State.LESSON, 15.0))
 	game.confirm()
 	assert_eq(game.ball.state, Ball.State.LYING, "the ball still waits across the street")
+
+
+func test_wait_while_the_car_backs_out() -> void:
+	game.start_mission(5)
+	game.autopilot = Autopilot.demo("careful", 5)
+	game.autopilot.check = game._may_cross
+	assert_true(_run_until(MainScript.State.PLAY, 3.0))
+	var backed := false
+	var t := 0.0
+	while t < 60.0 and game.state == MainScript.State.PLAY:
+		game.tick(DT)
+		t += DT
+		backed = backed or game.ausparker.state == Ausparker.State.BACKING
+	assert_true(backed, "the car backed out while the child waited")
+	assert_eq(game.state, MainScript.State.BRIEF, "at Paul's door")
+	assert_eq(game.knocks, 0)
+	assert_eq(game.ausparker.state, Ausparker.State.GONE)
+	assert_eq(game.traffic.cars.size(), 1, "it drives off with the traffic")
+
+
+func test_walking_behind_the_car_backing_out() -> void:
+	game.start_mission(5)
+	game.confirm()
+	_place(-4.3, 74.0, PI)
+	game.autopilot = Autopilot.demo("straight", 0)
+	assert_true(_run_until(MainScript.State.DOOM, 10.0))
+	assert_eq(game._cause.kind, "ausparken")
+	assert_null(game.ausparker.car, "the car went up in a puff")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+	game.confirm()
+	assert_almost_eq(game.player.position.z, 84.4, 0.3, "back on the sidewalk before the driveway")
+	game.tick(DT)
+	assert_eq(game.ausparker.state, Ausparker.State.LIGHTS, "and out it comes again")

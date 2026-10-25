@@ -24,15 +24,19 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   the map (MultiMesh batches); playground, bridge model, shop fronts, facades, beacon, pedestrians.
   `ball.gd` is Mats's ball: kicked on `_go()` of an errand with `"ball": true`, rolls along
   `Ball.PATH`, lies at `Ball.REST`; a goal with `"ball": true` waits for it to lie there and picks
-  it up (it then rides on the camera).
+  it up (it then rides on the camera). `pedestrians.gd` walks people along `map.walkways()`; they
+  step round `player` and wait where `halt` says (main: in front of the driveway while a car backs
+  out).
 - `src/player/player.gd`: first-person walker without physics; `map.walk()` keeps it out of lots.
   `force_look_at(node, height)` turns the head to a node (null lets go); walking still works.
 - `src/traffic/`: cars follow point paths; `traffic.gd` plans turns at junctions and reserves them.
   `signals.gd` runs the zebra crossing and the pedestrian light on the Schulstraße: it gives cars a
-  stop gap (same terms as the gap to the car in front) and builds the light. `signs.gd` (in
+  stop gap (same terms as the gap to the car in front) and builds the light. `ausparker.gd` is
+  Paul's dad backing out of `TownMap.DRIVEWAY` on an errand with `"ausparken": true`; while it backs
+  it sits in `traffic.blockers` (cars keep their distance), then `traffic.adopt()` takes it over. `signs.gd` (in
   `src/world/`) draws road signs and the little light man into images.
 - `src/game/`: missions (errands), look check, punisher, knockout, autopilot (`ROUTES`), puff, sfx.
-  Autopilot `{"wait": "zebra"|"green"}` steps stand still until `autopilot.check` says go; tests that
+  Autopilot `{"wait": "zebra"|"green"|"driveway"}` steps stand still until `autopilot.check` says go; tests that
   drive careful routes over the Schulstraße set `check = game._may_cross`. A `"near"` on a `"to"`
   step sets how close counts (default 0.4 m).
 - `src/ui/`: HUD (errand title, compass, kerb chips, Hauptstraße warning, cards, lesson banner).
@@ -59,3 +63,5 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   characters x1.9 (child) to x2.6 (adult). The elephant needs x0.0167 and yaw 90.
 - Kenney colour maps are warmed; regenerate with `tools/warm_palettes.py` from `tools/palettes/`.
 - Sounds come from `tools/make_sfx.py`; loop wavs get their loop mode in code.
+- A knockout's `_cause` holds `from` (where the retry starts) and `across` (the way it faces);
+  `face` overrides the facing when that is not across a street (the driveway).

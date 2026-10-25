@@ -26,7 +26,9 @@ var owners := {}
 var _main_timers := {}
 var _collector_timers := {1: 0.0, -1: 2.0}
 var _spawn_timer := 0.0
-var _engine_stream: AudioStreamWAV
+## Cars that traffic does not drive but must keep clear of (one backing out of a driveway).
+var blockers: Array[Car] = []
+var engine_stream: AudioStreamWAV
 
 
 func _init(town_map: TownMap) -> void:
@@ -37,9 +39,9 @@ func _init(town_map: TownMap) -> void:
 
 func _ready() -> void:
 	rng.randomize()
-	_engine_stream = preload("res://assets/sfx/engine_loop.wav").duplicate()
-	_engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	_engine_stream.loop_end = int(_engine_stream.get_length() * _engine_stream.mix_rate)
+	engine_stream = preload("res://assets/sfx/engine_loop.wav").duplicate()
+	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	engine_stream.loop_end = int(engine_stream.get_length() * engine_stream.mix_rate)
 	for d in [1, -1]:
 		for lane in [0, 1]:
 			_main_timers[Vector2i(d, lane)] = rng.randf_range(0.0, 3.0)
@@ -183,9 +185,20 @@ func _make_car(model: String, p: Vector3, facing: Vector3, cruise: float, scale_
 	var c := Car.new()
 	add_child(c)
 	c.setup(model, p, facing, cruise, scale_by)
-	c.add_engine_sound(_engine_stream)
+	c.add_engine_sound(engine_stream)
 	cars.append(c)
 	return c
+
+
+## Takes over a car that came onto the street by itself: from s on road r, driving way d, it
+## carries on like any other.
+func adopt(c: Car, r: Road, d: int, s: float) -> void:
+	c.cruise = _speed_on(r) + c.temper
+	c.plan_road = r
+	c.plan_dir = d
+	c.plan_s = s
+	cars.append(c)
+	_extend(c)
 
 
 func _remove(c: Car) -> void:
@@ -257,7 +270,7 @@ func _extend(c: Car) -> void:
 ## Free road between c and the nearest car ahead of it in its lane, or INF.
 func _leader_gap(c: Car) -> float:
 	var best := INF
-	for o in cars:
+	for o in cars + blockers:
 		if o == c:
 			continue
 		var l := c.local(o.position)

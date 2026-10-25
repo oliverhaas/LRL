@@ -4,8 +4,8 @@ extends Node3D
 ## Oma and home again. At every kerb: look left, right, left, then cross. Step onto a street without
 ## looking and something absurd appears out of thin air and runs you over; set foot on the
 ## Hauptstraße and a whole herd comes. The Schulstraße is crossed only at the zebra crossing, once
-## the cars stand, or at the light on green. Either way a card explains what went wrong, and you
-## try that kerb again.
+## the cars stand, or at the light on green. A car backing out of a driveway: wait. Either way a card
+## explains what went wrong, and you try that kerb again.
 
 enum State { BRIEF, PLAY, DOOM, FLYING, LESSON, WIN }
 
@@ -17,12 +17,15 @@ const MAIN_WARNING := "Hauptstraße! Hier geht man nie rüber.\nNimm die Brücke
 const COLLECTOR_WARNING := "Schulstraße! Rüber nur am Zebrastreifen\noder an der Ampel."
 const BLOCKED_HINT := "Die Autos verdecken die Sicht!\nGeh vor bis zur Kante."
 const PEEK_SPEED := 1.1  ## between parked cars the child inches forward
+const AUSPARKEN_WARNING := "Das Auto fährt rückwärts raus!\nBleib stehen und warte."
 
 var state := State.BRIEF
 var map: TownMap
 var town: Town
 var player: Player
 var traffic: Traffic
+var ausparker: Ausparker
+var pedestrians: Pedestrians
 var punisher: Punisher
 var knockout: Knockout
 var hud: Hud
@@ -60,10 +63,15 @@ func _ready() -> void:
 	ball = Ball.new(map)
 	add_child(ball)
 	missions = Missions.all(map)
-	add_child(preload("res://src/world/pedestrians.gd").new(map))
+	pedestrians = Pedestrians.new(map)
+	add_child(pedestrians)
 	traffic = Traffic.new(map)
 	traffic.enabled = Args.value("traffic", "1") != "0"
 	add_child(traffic)
+	ausparker = Ausparker.new(map, traffic)
+	add_child(ausparker)
+	ausparker.cleared.connect(_on_driveway_clear)
+	pedestrians.halt = func(p: Vector3) -> bool: return ausparker.blocking() and map.in_driveway_mouth(p, 0.3)
 	punisher = Punisher.new()
 	add_child(punisher)
 	punisher.hit.connect(_on_punisher_hit)
@@ -74,6 +82,7 @@ func _ready() -> void:
 	player = Player.new()
 	player.map = map
 	add_child(player)
+	pedestrians.player = player
 	player.stepped.connect(func(): sfx.play("step", -14.0, randf_range(0.85, 1.15)))
 	_beacon = preload("res://src/world/beacon.gd").new()
 	_beacon.viewer = player
@@ -105,6 +114,9 @@ func _brief(i: int, title: String, lines: String, good: bool) -> void:
 	goal = 0
 	if ball.state != Ball.State.READY:
 		ball.reset()
+	ausparker.armed = missions[i].get("ausparken", false)
+	if ausparker.armed:
+		ausparker.reset()
 	_show_goal()
 	state = State.BRIEF
 	player.controls = false
@@ -145,11 +157,13 @@ func _go() -> void:
 		hud.hint("Oh nein, der Ball rollt auf die Straße!", 3.5)
 
 
-## Back to the kerb where it went wrong, facing the street.
+## Back to the kerb where it went wrong, facing the street (or the way it went wrong).
 func _retry() -> void:
-	var across: Vector3 = _cause.across
-	var p: Vector3 = map.walk(_cause.from - across * 0.6, Player.RADIUS, false)[0]
-	_respawn(p, atan2(-across.x, -across.z))
+	var face: Vector3 = _cause.get("face", _cause.across)
+	var p: Vector3 = map.walk(_cause.from - face * 0.6, Player.RADIUS, false)[0]
+	_respawn(p, atan2(-face.x, -face.z))
+	if _cause.kind == "ausparken":
+		ausparker.reset()
 	if autopilot:
 		_start_autopilot()
 	_go()
@@ -161,10 +175,13 @@ func _start_autopilot() -> void:
 		autopilot.check = _may_cross
 
 
-## For the autopilot: "zebra" once no car is coming to the zebra crossing, "green" on the green man.
+## For the autopilot: "zebra" once no car is coming to the zebra crossing, "green" on the green man,
+## "driveway" once the car backing out is off the sidewalk.
 func _may_cross(what: String) -> bool:
 	if what == "green":
 		return traffic.signals.walk_ok()
+	if what == "driveway":
+		return ausparker.state != Ausparker.State.PARKED and not ausparker.blocking()
 	return not traffic.signals.zebra_cars_coming(traffic.cars)
 
 
@@ -185,6 +202,7 @@ func tick(dt: float) -> void:
 		if state == State.PLAY:
 			player.force_look_at(null)
 	traffic.tick(dt, player.position if state == State.PLAY or state == State.DOOM else null)
+	ausparker.tick(dt, player.position if state == State.PLAY else null)
 	punisher.tick(dt)
 	knockout.tick(dt)
 	match state:
@@ -209,6 +227,7 @@ func confirm() -> void:
 			_retry()
 		State.WIN:
 			knocks = 0
+			ausparker.reset()
 			start_mission(0)
 
 
@@ -226,6 +245,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _play(dt: float) -> void:
 	var p := player.position
+	if ausparker.danger(p):
+		_doom_driveway(p)
+		return
 	var road: Road = null if player.on_bridge else map.road_at(p)
 	player.speed_cap = PEEK_SPEED if map.in_parked_row(p) else INF
 	# out at the edge of the parked cars is still the kerb, not the street
@@ -326,7 +348,10 @@ func _update_hud(p: Vector3) -> void:
 	var off_road := _crossing == null and _curb_road != null
 	var ampel: bool = off_road and _at_crossing.get("kind", "") == "ampel"
 	hud.show_light(ampel, traffic.signals.walk_ok(), traffic.signals.requested)
-	if off_road and _curb_road.is_main():
+	if _crossing == null and ausparker.blocking() and ausparker.car.position.distance_to(p) < 16.0:
+		hud.warn(AUSPARKEN_WARNING)
+		hud.show_curb(false, 0, false, "")
+	elif off_road and _curb_road.is_main():
 		hud.warn(MAIN_WARNING)
 		hud.show_curb(false, 0, false, "")
 	elif off_road and _curb_road.is_collector() and _at_crossing.is_empty() and \
@@ -420,11 +445,33 @@ func _doom_main(across: Vector3) -> void:
 		"from": _last_off_road}
 
 
-func _summon(e: Dictionary, side_dir: Vector3, dist: float, clear_reach: float) -> void:
+## Walked behind the car backing out of Paul's driveway: it vanishes, and out of the driveway comes
+## something else, backwards and fast.
+func _doom_driveway(p: Vector3) -> void:
+	var e := Punisher.find(Args.value("punish"))
+	if e.is_empty() or e.has("count"):
+		e = punisher.pick()
+	var at: Vector3 = TownMap.DRIVEWAY.at
+	var to := at + (TownMap.DRIVEWAY.in as Vector3) * 12.0 - p
+	to.y = 0.0
+	ausparker.vanish()
+	_summon(e, to.normalized(), to.length(), 20.0, true)
+	var along: Vector3 = ausparker.road.axis() * signf(ausparker.road.along(at) - ausparker.road.along(p))
+	var before: Vector3 = at - (TownMap.DRIVEWAY.in as Vector3) * 1.2 - along * 4.0  # on the sidewalk, before the driveway
+	_cause = {"kind": "ausparken", "entry": e, "side_dir": to.normalized(), "road": ausparker.road,
+		"across": ausparker.road.toward_centre(p), "face": along, "from": before}
+
+
+func _on_driveway_clear() -> void:
+	if state == State.PLAY:
+		hud.hint("Jetzt ist der Weg frei!", 2.5)
+
+
+func _summon(e: Dictionary, side_dir: Vector3, dist: float, clear_reach: float, backwards := false) -> void:
 	state = State.DOOM
 	player.controls = false
 	_watching_ball = false
-	var v := punisher.spawn(e, player.position, side_dir, dist, _crossing)
+	var v := punisher.spawn(e, player.position, side_dir, dist, _crossing, backwards)
 	traffic.make_way(player.position, clear_reach)
 	punisher.target = player
 	player.force_look_at(v)
@@ -447,6 +494,8 @@ func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
 		words = ["VERDECKT!", "Erst vor bis zur Kante"]
 	elif _cause.kind == "ball":
 		words = ["DER BALL!", "Nie hinterherrennen"]
+	elif _cause.kind == "ausparken":
+		words = ["RÜCKWÄRTS!", "Weißes Licht: warten"]
 	_knock(-side_dir, e.speed, side_dir, words, _cause.kind == "main")
 
 
@@ -511,6 +560,9 @@ func _lesson() -> void:
 		elif _cause.kind == "ball":
 			lines = "Du bist einfach dem Ball hinterhergerannt.\nUnd schon kam %s." % name_text
 			rule = "Ball auf der Straße? Stehen bleiben!\nErst links, rechts, links. Dann holen."
+		elif _cause.kind == "ausparken":
+			lines = "Hinten am Auto war weißes Licht.\nUnd rückwärts raus kam %s!" % name_text
+			rule = "Weißes Licht am Auto? Stehen bleiben!\nWarte, bis es weggefahren ist."
 		else:
 			var word := "links" if _cause.side == "left" else "rechts"
 			if _cause.side == "left" and _cause.step == 2:
@@ -526,7 +578,7 @@ func _win() -> void:
 	state = State.WIN
 	player.controls = false
 	hud.show_play(false)
-	var lines := "Brötchen, Ball, Bonbons, Eis, Oma und Brief:\nalles geschafft und heil wieder zu Hause."
+	var lines := "Brötchen, Ball, Bonbons, Geschenk, Eis, Oma, Brief:\nalles geschafft und heil wieder zu Hause."
 	if knocks > 0:
 		lines += "\n\nUnterwegs umgefahren: %d-mal" % knocks
 	hud.show_card("Geschafft!", lines, "Links, rechts, links: du kannst das!", "Enter oder A: Nochmal", true)

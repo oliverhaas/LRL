@@ -86,15 +86,19 @@ static func find(id: String) -> Dictionary:
 	return {}
 
 
-## Makes the vehicle appear `dist` away from player_pos toward side_dir, facing the player. On a
-## road it comes in the lane by the kerb, like real traffic; with a "count" in the entry, a crowd
-## follows in the other lanes.
-func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_DIST, road: Road = null) -> Node3D:
+## Makes the vehicle appear `dist` away from player_pos toward side_dir, facing the player (or with
+## its back to them, `backwards`). On a road it comes in the lane by the kerb, like real traffic;
+## with a "count" in the entry, a crowd follows in the other lanes.
+func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_DIST, road: Road = null,
+		backwards := false) -> Node3D:
 	clear()
 	entry = e
 	vehicle = Node3D.new()
 	add_child(vehicle)
-	vehicle.add_child(_model(e, e.model))
+	var model := _model(e, e.model)
+	if backwards:
+		model.rotation.y += PI
+	vehicle.add_child(model)
 	vehicle.position = Vector3(player_pos.x, TownMap.ROAD_Y, player_pos.z) + side_dir.normalized() * dist
 	if road:
 		var d := 1 if side_dir.dot(road.axis()) < 0.0 else -1

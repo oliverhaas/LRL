@@ -2,7 +2,8 @@ class_name Missions
 extends RefCounted
 ## The errands of the day, in order. Each starts at a door and ends at another; on the way there may
 ## be a stop first (onto the footbridge, to a crossing, to the ball). The texts are for the cards and
-## the goal panel. "ball": Mats kicks his ball onto the street when the errand starts.
+## the goal panel. "ball": Mats kicks his ball onto the street when the errand starts. "ausparken":
+## Paul's dad backs his car out of the driveway when the child comes along.
 
 
 static func all(map: TownMap) -> Array:
@@ -65,8 +66,17 @@ static func all(map: TownMap) -> Array:
 			"done": "Zuhause! Erst Mittagessen, dann geht es weiter.",
 		},
 		{
-			"title": "Eis essen",
+			"title": "Zu Paul",
 			"start": "zuhause",
+			"lines": "Paul hat Geburtstag! Bring ihm sein Geschenk.\nEr wohnt unten in der Gartenstraße.",
+			"rule": "Weißes Licht am Auto? Stehen bleiben!\nWarte, bis es weggefahren ist.",
+			"ausparken": true,
+			"goals": [{"pos": s.paul.door, "text": "Zu Paul"}],
+			"done": "Paul freut sich riesig über das Geschenk!",
+		},
+		{
+			"title": "Eis essen",
+			"start": "paul",
 			"lines": "Oma hat dir Geld für ein Eis gegeben.\nDie Eisdiele ist auf der anderen Seite der Schulstraße.",
 			"rule": "Über die Schulstraße nur am Zebrastreifen.\nWarte, bis die Autos stehen!",
 			"goals": [

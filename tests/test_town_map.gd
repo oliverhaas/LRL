@@ -99,3 +99,12 @@ func test_the_ball_comes_to_rest_on_the_far_sidewalk() -> void:
 	assert_true(map.is_free(Ball.REST))
 	assert_null(map.road_at(Ball.REST), "off the street")
 	assert_eq(map.road_at(Ball.REST + Vector3(0, 0, -3)).name, "Ahornweg", "across the Ahornweg")
+
+
+func test_pauls_driveway_opens_onto_the_gartenstrasse() -> void:
+	var at: Vector3 = TownMap.DRIVEWAY.at
+	assert_eq(map.road_at(at - (TownMap.DRIVEWAY.in as Vector3) * 4.0).name, "Gartenstraße")
+	assert_true(map.in_driveway_mouth(Vector3(-4.3, 0, 89.0)), "the sidewalk in front of it")
+	assert_false(map.in_driveway_mouth(Vector3(-4.3, 0, 85.0)), "further along the sidewalk")
+	assert_false(map.in_driveway_mouth(Vector3(-1.5, 0, 89.0)), "the street")
+	assert_true(map.is_free(map.spots.paul.door))
