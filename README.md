@@ -2,14 +2,15 @@
 
 A funny traffic-safety game for children, made in Godot 4.6. You are a child in a small German town
 and run errands: rolls from the bakery, the playground, Mats's ball that rolls over the street,
-sweets from the candy shop on the square, a present for Paul (whose dad backs out of the driveway),
+soap bubbles with Emma in the Spielstraße, sweets from the candy shop on the square, a present for Paul (whose dad backs out of the driveway),
 candles from the kiosk at the corner (where cars blink and turn in), an ice cream across the
 Schulstraße, a visit to Oma, Lena's gym bag to the school, bread for the
 ducks in the park behind the school (over the Radweg), a letter to the mailbox and home again. At every kerb of the quiet side streets you have to look left, right and
 left again. The Schulstraße you cross only at the zebra crossing (after the cars have stopped) or
 at the pedestrian light (on green, and only after every car has stopped). Between parked cars you
 first walk out to their edge, because behind them nobody sees anything. A car that blinks can
-turn into your street: wait until it is round the corner. At the Radweg in the park
+turn into your street: wait until it is round the corner. In the Spielstraße you can play on the
+street, but when a car comes you go to the edge and let it pass. At the Radweg in the park
 you look too: bikes are quiet and fast. The big Hauptstraße you
 never cross on foot: there is a footbridge. Step onto the road without looking and something absurd
 appears out of thin air on the side you did not check (a garbage truck, the fire brigade, an
@@ -32,7 +33,8 @@ arrow marks the side you missed, and a banner says what went wrong.
 
 Game arguments (after `--`): `--mute`, `--traffic=0`, `--punish=<id>` to always get one punisher
 (`muellauto`, `feuerwehr`, `paketauto`, `elefant`, `traktor`, `rennauto`, `krankenwagen`; on the
-Hauptstraße `herde`, `konvoi`, `blaulicht`; on the Radweg `radrennen`), `--mission=1..12` to start
+Hauptstraße `herde`, `konvoi`, `blaulicht`; on the Radweg `radrennen`; in the Spielstraße
+`dampfwalze`, `schnecke`), `--mission=1..13` to start
 at an errand,
 `--place=x,z,yawdeg` to start somewhere else, `--go` to skip the errand card,
 `--demo=careless|careful|glance|straight|hasty|impatient` to let the autopilot walk.

@@ -2,9 +2,10 @@ class_name Road
 extends RefCounted
 ## One straight street: a carriageway along the X or the Z axis. Lanes follow right-hand traffic:
 ## driving toward +X keeps to the +Z half, driving toward +Z keeps to the -X half. A BIKE road is the
-## Radweg in the park: level with the paths beside it, for bikes only.
+## Radweg in the park: level with the paths beside it, for bikes only. A PLAY road is a Spielstraße:
+## paved level with the sidewalks, no kerb, children play on it and cars come at walking pace.
 
-enum Kind { RESIDENTIAL, MAIN, COLLECTOR, BIKE }
+enum Kind { RESIDENTIAL, MAIN, COLLECTOR, BIKE, PLAY }
 
 var name: String
 var kind: Kind
@@ -40,8 +41,14 @@ func is_bike() -> bool:
 	return kind == Kind.BIKE
 
 
+func is_play() -> bool:
+	return kind == Kind.PLAY
+
+
 ## Height of the surface vehicles ride on.
 func surface() -> float:
+	if is_play():
+		return TownMap.SIDEWALK_Y
 	return TownMap.BIKE_Y if is_bike() else TownMap.ROAD_Y
 
 

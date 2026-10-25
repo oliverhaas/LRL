@@ -2,7 +2,8 @@ extends GutTest
 ## Cars stay on the streets, don't drive into each other, and brake for a child on the road. On the
 ## Schulstraße they stop for a child at the zebra crossing and at a red light. Cyclists on the
 ## Radweg ring and brake for a child on it, ring at a child at its edge and ride on. Before a turn a
-## car blinks on the side it turns to.
+## car blinks on the side it turns to. Only a resident drives through the Spielstraße, at walking
+## pace.
 
 const DT := 1.0 / 30.0
 
@@ -26,6 +27,7 @@ func test_cars_stay_on_the_streets_and_apart() -> void:
 			continue
 		for c in traffic.cars:
 			assert_not_null(map.road_at(c.position), "car on a street at %s" % c.position)
+			assert_false(map.play_street.contains(c.position), "none in the Spielstraße")
 		for a in traffic.cars:
 			for b in traffic.cars:
 				if a != b and a.overlaps(b.position, 0.6):
@@ -198,3 +200,35 @@ func test_distance_to_a_crossing_line() -> void:
 	assert_eq(c.distance_to(map.collector, 50.0), INF, "it never crosses the Schulstraße")
 	c.position = Vector3(62, 0, 118.5)
 	assert_eq(c.distance_to(side, 118.0), 0.0, "across the line right now")
+
+
+func test_a_resident_drives_through_the_spielstrasse_at_walking_pace() -> void:
+	traffic.enabled = false
+	var anlieger := Anlieger.new(map, traffic)
+	add_child_autofree(anlieger)
+	anlieger.arm(true)
+	var r := map.play_street
+	var child := anlieger.edge(r.point(r.to - 8.0, r.width * 0.5, TownMap.SIDEWALK_Y))
+	var passed := [0]
+	anlieger.passed.connect(func(): passed[0] += 1)
+	anlieger.tick(DT, child, Anlieger.AFTER[0])
+	assert_true(anlieger.coming())
+	assert_eq(anlieger.dir, 1, "in at the end away from the child")
+	var c := anlieger.car
+	var fastest := 0.0
+	var top := 0.0
+	var t := 0.0
+	while t < 60.0 and anlieger.coming():
+		traffic.tick(DT, child)
+		anlieger.tick(DT, child, Anlieger.AFTER[0])
+		t += DT
+		if r.contains(c.position, -TownMap.PLAY_RAMP):
+			fastest = maxf(fastest, c.speed)
+			top = maxf(top, c.position.y)
+			assert_lt(absf(r.offset(c.position) - r.lane_offset(1)), 0.2, "on its right")
+	assert_eq(anlieger.visits, 1, "through and out again")
+	assert_eq(passed[0], 1, "it passed the child at the edge")
+	assert_lte(fastest, Car.WALKING_PACE + 0.1, "at walking pace")
+	assert_almost_eq(top, TownMap.SIDEWALK_Y, 0.01, "up the ramp onto the paving")
+	assert_true(c in traffic.cars, "and drives on with the traffic")
+	assert_false(r.contains(c.position, 0.5))

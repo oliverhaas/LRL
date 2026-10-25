@@ -222,6 +222,33 @@ def quack():
     return np.concatenate(parts)
 
 
+def pop():
+    """A soap bubble bursting: a tiny click and a quick falling blip."""
+    t = t_axis(0.09)
+    blip = osc(1900 * np.exp(-t * 30.0)) * np.exp(-t * 60.0)
+    click = rng.standard_normal(len(t)) * np.exp(-t * 400.0)
+    click = signal.lfilter(*signal.butter(2, 2500 / (SR / 2), "high"), click)
+    return blip + 0.6 * click
+
+
+def whistle():
+    """The steam whistle of a steamroller: a breathy chord that swells and fades."""
+    t = t_axis(1.4)
+    wobble = 1.0 + 0.004 * np.sin(2 * np.pi * 5.0 * t)
+    x = sum(a * osc(f * wobble) for f, a in [(520, 1.0), (655, 0.8), (780, 0.6), (1040, 0.25)])
+    breath = bandpass(rng.standard_normal(len(t)), 500, 1600, 2) * 0.35
+    return (x + breath) * env(len(t), 0.12, 0.35)
+
+
+def slurp():
+    """The giant snail: a wet, wobbly slurp that slides up."""
+    t = t_axis(1.0)
+    f = 180 + 520 * (t / t[-1]) ** 1.6 + 40 * np.sin(2 * np.pi * 9.0 * t)
+    x = osc(f, "saw")
+    x = bandpass(x, 300, 1500, 2) + 0.4 * bandpass(rng.standard_normal(len(t)), 900, 2600, 2)
+    return x * env(len(t), 0.03, 0.25)
+
+
 def main():
     save("horn_car", horn_car())
     save("horn_truck", horn_truck())
@@ -242,6 +269,9 @@ def main():
     save("reverse_beep", reverse_beep(), 0.5)
     save("bell", bell(), 0.6)
     save("quack", quack(), 0.7)
+    save("pop", pop(), 0.5)
+    save("whistle", whistle(), 0.7)
+    save("slurp", slurp(), 0.7)
     print("wrote", len(list(OUT.glob("*.wav"))), "sounds to", OUT)
 
 

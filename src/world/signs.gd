@@ -1,8 +1,9 @@
 class_name Signs
 extends RefCounted
 ## German road signs drawn into small images, and posts to put them on: the zebra crossing sign
-## (Zeichen 350), "Achtung Kinder" (Zeichen 136), the Radweg sign (Zeichen 237), the bicycle painted
-## on the Radweg, and the little man of the pedestrian light.
+## (Zeichen 350), "Achtung Kinder" (Zeichen 136), the Radweg sign (Zeichen 237), the Spielstraße and
+## its end (Zeichen 325.1 and 325.2), the bicycle painted on the Radweg, and the little man of the
+## pedestrian light.
 
 const BLUE := Color(0.08, 0.33, 0.72)
 const RED := Color(0.85, 0.1, 0.12)
@@ -49,6 +50,37 @@ static func bike() -> ImageTexture:
 	_fill(img, func(p: Vector2): return p.distance_to(Vector2(48, 48)) < 47.5, Color.WHITE)
 	_fill(img, func(p: Vector2): return p.distance_to(Vector2(48, 48)) < 44.0, BLUE)
 	_bicycle(img, Vector2(48, 50), 1.45, Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+
+## Zeichen 325.1, the Spielstraße: a blue rectangle with a house, a car, a grown-up and a child
+## with a ball, all in white. Zeichen 325.2 (end) has a red bar across it.
+static func play_street(end: bool) -> ImageTexture:
+	var img := Image.create(144, 96, false, Image.FORMAT_RGBA8)
+	_fill(img, func(p: Vector2): return true, Color.WHITE)
+	_fill(img, func(p: Vector2): return p.x > 4 and p.x < 140 and p.y > 4 and p.y < 92, BLUE)
+	var roof := [Vector2(90, 38), Vector2(112, 16), Vector2(134, 38)]
+	var house := func(p: Vector2) -> bool:
+		return Geometry2D.is_point_in_polygon(p, roof) or p.x > 95 and p.x < 129 and p.y >= 37 and p.y < 62
+	_fill(img, house, Color.WHITE)
+	_fill(img, func(p: Vector2): return p.x > 106 and p.x < 118 and p.y > 44 and p.y < 54, BLUE)
+	var cabin := [Vector2(78, 70), Vector2(84, 60), Vector2(104, 60), Vector2(112, 70)]
+	var car := func(p: Vector2) -> bool:
+		return Geometry2D.is_point_in_polygon(p, cabin) or p.x > 66 and p.x < 124 and p.y >= 69 and p.y < 80
+	_fill(img, car, Color.WHITE)
+	for w in [Vector2(78, 81), Vector2(112, 81)]:
+		_fill(img, func(p: Vector2): return p.distance_to(w) < 5.5, BLUE)
+		_fill(img, func(p: Vector2): return p.distance_to(w) < 3.5, Color.WHITE)
+	_man(img, Vector2(14, 22), 1.15, true, Color.WHITE)
+	_man(img, Vector2(44, 52), 0.68, true, Color.WHITE)
+	_fill(img, func(p: Vector2): return p.distance_to(Vector2(66, 84)) < 5.0, Color.WHITE)
+	if end:
+		var a := Vector2(10, 8)
+		var b := Vector2(134, 88)
+		var bar := func(p: Vector2) -> bool:
+			var t := clampf((p - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+			return p.distance_to(a.lerp(b, t)) < 5.0
+		_fill(img, bar, RED)
 	return ImageTexture.create_from_image(img)
 
 

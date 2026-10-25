@@ -1,11 +1,11 @@
 shader_type spatial;
 // Street surfaces in world space, so overlapping pieces match: asphalt (with lane markings on the
 // Hauptstraße and the Schulstraße), sidewalk slabs, grass, kerb stone, square pavers, hedge leaves,
-// sand, concrete, road paint, the red Radweg with its dashed middle line, gravel, pond water and
-// bench wood.
+// sand, concrete, road paint, the red Radweg with its dashed middle line, gravel, pond water, bench
+// wood and the Spielstraße's paving.
 
 // 0 asphalt, 1 slabs, 2 grass, 3 kerb, 4 pavers, 5 hedge, 6 sand, 7 concrete, 8 paint, 9 Radweg,
-// 10 gravel, 11 water, 12 wood
+// 10 gravel, 11 water, 12 wood, 13 Spielstraße
 uniform int kind = 0;
 uniform int marks = 0; // on a road along X: 1 four lanes, 2 two lanes with a dashed centre line
 uniform float road_centre = 0.0;
@@ -106,6 +106,21 @@ void fragment() {
 		float n = noise(vec2(wpos.x + wpos.z, wpos.y * 9.0) * 3.0);
 		c = vec3(0.62, 0.40, 0.22) * (0.85 + 0.25 * n);
 		rough = 0.8;
+	} else if (kind == 13) {
+		// basket weave: 0.4 m squares of two bricks each, every other square turned, in warm colours
+		vec2 q = p / 0.4;
+		vec2 cell = floor(q);
+		vec2 f = fract(q);
+		float turn = mod(cell.x + cell.y, 2.0);
+		float s = mix(f.x, f.y, turn);
+		vec2 brick = cell * 2.0 + vec2(step(0.5, s), turn * 3.0);
+		float n = hash(brick);
+		c = n < 0.45 ? vec3(0.68, 0.52, 0.44) : (n < 0.8 ? vec3(0.74, 0.64, 0.52) : vec3(0.66, 0.63, 0.60));
+		c *= 0.95 + 0.07 * hash(brick + 7.1);
+		float fw = fwidth(s);
+		float split = 1.0 - smoothstep(0.035 - fw, 0.035 + fw, abs(s - 0.5));
+		float fade = clamp(1.5 - fwidth(q.x) * 3.0, 0.0, 1.0);
+		c = mix(c, c * 0.72, max(joints(q, vec2(1.0), 0.035), split * fade));
 	} else if (kind == 8) {
 		float n = noise(p * 6.0);
 		c = vec3(0.95, 0.95, 0.92) * (0.93 + 0.07 * n);

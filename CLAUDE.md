@@ -32,7 +32,12 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   out). The park behind the school row (`TownMap.PARK`) holds the Radweg (`map.radweg`, a Road of
   Kind BIKE, last in `map.roads`, level with the paths: vehicles ride at `road.surface()`), gravel
   paths, the pond (`TownMap.POND`) and benches; `ducks.gd` paddles on it, `feed(p)` on a goal with
-  `"ducks": true`. `bike.gd` is a bicycle with a rider from simple shapes.
+  `"ducks": true`. `bike.gd` is a bicycle with a rider from simple shapes. The Spielstraße
+  (`map.play_street`, a Road of Kind PLAY, just before the Radweg in `map.roads`) is level with its
+  sides and ramps down at its ends: no kerb, no junction, no ordinary traffic, and `main` does not
+  treat it as a street to cross. `bubbles.gd` is Emma with her soap bubbles there (`catch(p)` on a
+  goal with `"bubbles": n`); she stands in `map.people`, circles that walkers go round.
+  `chalk.gd` draws the chalk pictures on it.
 - `src/player/player.gd`: first-person walker without physics; `map.walk()` keeps it out of lots.
   `force_look_at(node, height)` turns the head to a node (null lets go); walking still works.
 - `src/traffic/`: cars follow point paths; `traffic.gd` plans turns at junctions and reserves them.
@@ -52,6 +57,11 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   from beyond the side street, paced to be there 5 s after the child reaches the kerb;
   `danger(road, p)` dooms a child who steps out while it comes, and `route(p)` is the curve round
   the corner that the punisher takes instead (`punisher.spawn(..., route)`).
+  `anlieger.gd` is the resident who drives through the Spielstraße at walking pace on an errand
+  with `"spielstrasse": true`, each time the child has caught `Anlieger.AFTER` bubbles; it is a
+  `traffic.send_route()` car with a hand-made path, and afterwards ordinary traffic. `danger(p)`
+  dooms a child on the carriageway when it is close; the steamroller or snail (`oddities.gd`)
+  takes its `route(p)`.
   Cyclists are Cars too (`setup_bike`, `car.bike`, a bell for a horn, a smaller `caution`); traffic
   spawns them at both ends of the Radweg and `bike_coming(p, dist)` answers the autopilot's
   `"radweg"` wait. The punisher's `RADWEG` list is the bike race (`abreast` riders per row).
@@ -60,6 +70,8 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   Autopilot `{"wait": "zebra"|"green"|"driveway"|"raser"|"radweg"|"abbieger"}` steps stand still until
   `autopilot.check` says go; tests that drive careful routes over the Schulstraße set
   `check = game._may_cross`. A `"near"` on a `"to"` step sets how close counts (default 0.4 m).
+  `{"chase": "bubbles", "aside": true}` runs where `autopilot.target` (`game._chase`) says until
+  `check` says enough; tests that drive the bubbles errand set `target = game._chase` too.
 - `src/ui/`: HUD (errand title, compass, kerb chips, Hauptstraße warning, cards, lesson banner).
 
 ## Conventions and gotchas

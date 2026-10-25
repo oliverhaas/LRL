@@ -16,6 +16,7 @@ const ACCEL := 2.5
 const LOOKAHEAD := 40.0
 const BLINK_DIST := 30.0  ## it starts to blink this far before a turn
 const BLINK_SEC := 0.7  ## one on and off of the blinker
+const WALKING_PACE := 2.5  ## m/s, in the Spielstraße
 
 var cruise := 8.3
 var speed := 8.3
@@ -139,7 +140,9 @@ func tick(dt: float, leader_gap: float, walker: Variant, owners: Dictionary) -> 
 		var d := l.x - half_length
 		if absf(l.y) < half_width + 1.0 and d > 0.0 and d < 45.0:
 			if d > stopping_distance() * 0.8 + 1.0 or speed < 1.0:
-				want = 0.0 if d < caution + speed else want * 0.5
+				# at walking pace already, it does not go slower until it has to stop
+				var slow := 1.0 if cruise <= WALKING_PACE else 0.5
+				want = 0.0 if d < caution + speed else want * slow
 				if not honked and d < caution + 5.0:
 					honk()
 	if hit_someone or halted:
@@ -218,15 +221,17 @@ func _plan_speed(owners: Dictionary) -> float:
 	return want
 
 
+## Drives step metres along the path, up and down with its points (the ramps of the Spielstraße).
 func _advance(step: float, owners: Dictionary) -> void:
 	while step > 0.0 and path.size() > 0:
 		var to := path[0] - position
+		var rise := to.y
 		to.y = 0.0
 		var l := to.length()
 		if l > 0.001:
 			heading = to / l
 		if l <= step:
-			position = Vector3(path[0].x, position.y, path[0].z)
+			position = path[0]
 			step -= l
 			if marks[0] < 0 and holds == -marks[0] - 1:
 				owners.erase(holds)
@@ -240,6 +245,7 @@ func _advance(step: float, owners: Dictionary) -> void:
 			turns.pop_front()
 		else:
 			position += to / l * step
+			position.y += rise * step / l
 			step = 0.0
 
 

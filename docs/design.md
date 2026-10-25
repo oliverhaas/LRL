@@ -153,6 +153,23 @@ and children want to see it again.
   through the child. The lesson: "Blinkt ein Auto? Es biegt vielleicht ab! Warte, bis es vorbei
   ist." Knocked over, the child is back at the kerb and the next car comes.
 
-## Later lessons (ideas)
+## Part 10: Spielstraße
 
-- Spielstraße: walking pace and children on the street, but cars still come.
+- The Spielplatzweg now starts at the Ahornweg. North of it, beside the playground, is the
+  Spielstraße "Am Spielplatz": one level surface of red and sand basket-weave paving, no kerbs,
+  short ramps down to the Lindenstraße and the Ahornweg, the blue Spielstraße signs (Zeichen 325.1
+  and 325.2) at both ends, flower tubs along the sides and chalk drawings (hopscotch, suns, a
+  flower). Ordinary traffic does not drive in.
+- A new errand 4, Seifenblasen: Emma blows soap bubbles in the Spielstraße. The child goes from the
+  playground to her, catches 8 bubbles and goes back to Mats. The errands after it move up by one;
+  home is now errand 13.
+- In the Spielstraße the child plays on the street. After 2 and after 5 bubbles a resident drives
+  through at walking pace, in at the end farther from the child, so the child sees it come. The
+  count stops at those numbers until the car comes, so both cars come. While it comes the HUD says
+  "Ein Auto kommt! Geh an den Rand." on the carriageway and "Gut! Warte am Rand, bis es vorbei
+  ist." at the edge; Emma goes to the edge too. Bubbles caught before it has passed burst but do
+  not count. When it has passed: "Vorbei! Weiter spielen!"
+- A child still on the carriageway when the car is 6 m away gets "AUTO! An den Rand gehen": the car
+  vanishes and something slow and huge comes its way instead, a steamroller or a giant snail. The
+  lesson: "In der Spielstraße darfst du spielen. Kommt ein Auto: an den Rand und warten!" The
+  child is back at the edge, and the car comes again.

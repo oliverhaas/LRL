@@ -4,7 +4,8 @@ extends RefCounted
 ## some seconds, walks to a point (within "near", default 0.4 m), or waits until `check` says it may
 ## go on ("zebra", "green", "driveway", "raser", "radweg", "abbieger"). A wait with "relook" (the yaw across the
 ## street) that took longer than RELOOK_SEC looks left, right, left again and waits again, so the
-## looks are fresh when it goes.
+## looks are fresh when it goes. A "chase" step runs to wherever `target` says (the nearest bubble)
+## until `check` says enough; with "aside" it goes to the edge while a car comes.
 
 const Y := TownMap.SIDEWALK_Y
 ## How far the head turns for a look: well past LookCheck.TURN_DEG, and short of 90 degrees so the
@@ -19,6 +20,8 @@ const ROUTES := [
 		{"to": Vector3(8.0, Y, 12.0)}, {"to": Vector3(30.0, Y, 11.4)}],
 	[{"sec": 4.0}, {"to": Vector3(30.6, Y, 12.4)}, {"look": PI}, {"to": Vector3(30.8, Y, 20.2)},
 		{"to": Vector3(30.6, Y, 19.6)}, {"yaw": 0.0, "sec": 1.2}, {"look": 0.0}, {"to": Vector3(30.0, Y, 11.4)}],
+	[{"to": Vector3(55.5, Y, 11.8)}, {"to": Vector3(60.9, Y, -0.3)}, {"chase": "bubbles", "aside": true},
+		{"to": Vector3(55.5, Y, 11.8)}, {"to": Vector3(30.0, Y, 11.4)}],
 	[{"to": Vector3(4.3, Y, 11.8)}, {"to": Vector3(4.3, Y, -30.5)}, {"to": Vector3(20.0, Y, -32.5)}, {"look": 0.0},
 		{"to": Vector3(20.0, Y, -40.5)}, {"to": Vector3(20.0, Y, -82.5)}, {"to": Vector3(-6.0, Y, -89.0)}],
 	[{"to": Vector3(20.0, Y, -82.5)}, {"to": Vector3(20.0, Y, -39.6)}, {"look": PI}, {"to": Vector3(20.0, Y, -31.8)},
@@ -60,6 +63,9 @@ const ROUTES := [
 var steps: Array = []
 ## Answers "may I cross now?" for wait steps; set by the game.
 var check: Callable
+## Where a chase step runs to: target.call(what, aside) gives {"to": where to go, "look": what to
+## face once there}; either can be missing.
+var target: Callable
 var _i := 0
 var _t := 0.0
 
@@ -85,6 +91,19 @@ func tick(player: Player, dt: float) -> void:
 		player.auto_yaw = atan2(-to.x, -to.z)
 		player.auto_move = Vector2(0, 1) if absf(wrapf(player.auto_yaw - player.yaw, -PI, PI)) < 0.6 else Vector2.ZERO
 		finished = Vector2(to.x, to.z).length() < s.get("near", 0.4)
+	elif s.has("chase"):
+		player.auto_move = Vector2.ZERO
+		player.auto_yaw = null
+		finished = check.is_valid() and check.call(s.chase)
+		var aim: Dictionary = target.call(s.chase, s.get("aside", false)) if target.is_valid() else {}
+		var to: Vector3 = aim.get("to", player.position) - player.position
+		if not finished and Vector2(to.x, to.z).length() > 0.3:
+			player.auto_yaw = atan2(-to.x, -to.z)
+			player.auto_move = Vector2(0, 1) if absf(wrapf(player.auto_yaw - player.yaw, -PI, PI)) < 0.6 \
+				else Vector2.ZERO
+		elif not finished and aim.has("look"):
+			var at: Vector3 = aim.look - player.position
+			player.auto_yaw = atan2(-at.x, -at.z)
 	else:
 		player.auto_move = s.get("move", Vector2.ZERO)
 		player.auto_yaw = s.get("yaw", null)
@@ -117,6 +136,8 @@ static func demo(kind: String, i: int) -> Autopilot:
 	for node in ROUTES[i]:
 		if node.has("wait") and kind != "careful" and not (kind == "hasty" and node.wait == "green"):
 			continue
+		if node.has("chase") and kind != "careful":
+			node = {"chase": node.chase}  # does not step aside for the car
 		if not node.has("look"):
 			out.append(node)
 			continue

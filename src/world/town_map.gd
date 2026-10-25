@@ -25,6 +25,11 @@ const SOUTH_ROW := 26.0  ## the row of houses south of the Schulstraße, from th
 const BOUNDS := Rect2(-100, -92, 200, 292)  ## where a walker may go (x, z)
 const STREETS_X := [["Lindenstraße", -36.0], ["Ahornweg", 16.0], ["Birkenweg", 68.0]]
 const STREETS_Z := [["Kastanienweg", -60.0], ["Gartenstraße", 0.0], ["Spielplatzweg", 60.0]]
+## North of the Ahornweg, beside the playground, the Spielplatzweg is the Spielstraße "Am Spielplatz",
+## between the kerbs of the Lindenstraße and the Ahornweg. Cars only come into it on purpose.
+const PLAY_NAME := "Am Spielplatz"
+const PLAY_TUB := 0.7  ## flower tubs on its sides
+const PLAY_RAMP := 1.0  ## at its ends it ramps down to the street it meets over this length
 const GREEN := Rect2(-MAIN_EDGE, -55.0, MAIN_EDGE * 2.0, 16.0)  ## grass strip between Lindenstraße and Hauptstraße
 const PLAZA := Rect2(-MAIN_EDGE, -150.0, MAIN_EDGE * 2.0, 81.0)  ## the square north of the Hauptstraße
 const SHOP_FRONT := -90.0  ## z of the shop fronts on the square
@@ -71,6 +76,7 @@ var roads: Array[Road] = []
 var main_road: Road
 var collector: Road  ## the Schulstraße
 var radweg: Road
+var play_street: Road  ## the Spielstraße
 ## Street crossings: {"x_road", "z_road", "pos", "box"}.
 var junctions: Array[Dictionary] = []
 ## Building blocks from kerb to kerb: {"rect", "kind"} with kind "houses", "playground", "green", "plaza".
@@ -91,8 +97,15 @@ var benches: Array[Dictionary] = []
 var railings: Array[Rect2] = []
 var trees: Array[Vector3] = []
 var lamps: Array[Dictionary] = []
-## Road signs beside the Schulstraße: {"kind", "pos", "face": toward the cars it is for}.
+## Road signs beside the Schulstraße and at the ends of the Spielstraße: {"kind", "pos", "face":
+## toward the cars it is for}.
 var road_signs: Array[Dictionary] = []
+## Flower tubs on the sides of the Spielstraße.
+var tubs: Array[Vector3] = []
+var emma: Vector3  ## where Emma blows her bubbles in the Spielstraße
+var emma_edge: Vector3  ## where she waits while a car comes
+## People standing about, as circles (x, z, radius): walkers go round them. Their owners move them.
+var people: Array[Vector3] = []
 ## Stretches of PARKING with their Road, and the cars on them: {"model", "pos", "yaw", "length",
 ## "out": toward the sidewalk they stand on}.
 var parking: Array[Dictionary] = []
@@ -136,7 +149,11 @@ func _init() -> void:
 	roads.append(collector)
 	var top: float = STREETS_X[0][1]
 	for s in STREETS_Z:
-		roads.append(Road.new(s[0], Road.Kind.RESIDENTIAL, false, s[1], top, SCHUL_Z, STREET_W))
+		var start: float = STREETS_X[1][1] if s[0] == "Spielplatzweg" else top
+		roads.append(Road.new(s[0], Road.Kind.RESIDENTIAL, false, s[1], start, SCHUL_Z, STREET_W))
+	play_street = Road.new(PLAY_NAME, Road.Kind.PLAY, false, STREETS_Z[2][1], top + STREET_W * 0.5,
+		STREETS_X[1][1] - STREET_W * 0.5, STREET_W)
+	roads.append(play_street)
 	radweg = Road.new("Radweg", Road.Kind.BIKE, true, RADWEG_Z, -EDGE, EDGE, RADWEG_W)
 	roads.append(radweg)
 	var north_door := SCHUL_Z - SCHUL_W * 0.5 - SIDEWALK + 0.6
@@ -162,6 +179,7 @@ func _init() -> void:
 	_lay_out_park()
 	_lay_out_parking()
 	_lay_out_lamps()
+	_lay_out_play_street()
 	for c in CROSSINGS:
 		for post in crossing_posts(c):
 			circles.append(Vector3(post.pos.x, post.pos.z, 0.2))
@@ -190,20 +208,25 @@ func road_at(p: Vector3) -> Road:
 
 ## Height of the ground at p: the road surface, or the sidewalk with its kerb step.
 func ground_height(p: Vector3) -> float:
+	if play_street.contains(p):
+		var a := play_street.along(p)
+		var e := minf(a - play_street.from, play_street.to - a)
+		return lerpf(ROAD_Y, SIDEWALK_Y, clampf(e / PLAY_RAMP, 0.0, 1.0))
 	var d := INF
 	for r in roads:
-		if not r.is_bike():
+		if not r.is_bike() and not r.is_play():
 			d = minf(d, r.sdf(p))
 	return lerpf(ROAD_Y, SIDEWALK_Y, clampf(d / 0.12 + 0.5, 0.0, 1.0))
 
 
 ## The nearest kerb to a point beside the road: {"road", "across" (unit vector into the road),
-## "dist" (from the kerb edge)}, or an empty dictionary when no street is near.
+## "dist" (from the kerb edge)}, or an empty dictionary when no street is near. The Spielstraße has
+## no kerb.
 func curb(p: Vector3, reach := 4.0) -> Dictionary:
 	var best := {}
 	for r in roads:
 		var a := r.along(p)
-		if a < r.from or a > r.to:
+		if r.is_play() or a < r.from or a > r.to:
 			continue
 		var d := absf(r.offset(p)) - r.width * 0.5
 		if d < 0.0 and peeking(p) and parking_at(p).road == r:
@@ -316,12 +339,9 @@ func walk(to: Vector3, radius: float, on_bridge: bool) -> Array:
 	for r in stair_rects:
 		p = _push_out_of_rect(p, r, radius)
 	for c in circles:
-		var d := Vector2(p.x - c.x, p.z - c.y)
-		var min_d := c.z + radius
-		if d.length() < min_d and d.length() > 0.0001:
-			d = d.normalized() * min_d
-			p.x = c.x + d.x
-			p.z = c.y + d.y
+		p = _push_out_of_circle(p, c, radius)
+	for c in people:
+		p = _push_out_of_circle(p, c, radius)
 	p.x = clampf(p.x, BOUNDS.position.x, BOUNDS.end.x)
 	p.z = clampf(p.z, BOUNDS.position.y, BOUNDS.end.y)
 	return [p, on_bridge]
@@ -331,6 +351,16 @@ func walk(to: Vector3, radius: float, on_bridge: bool) -> Array:
 func is_free(p: Vector3, radius := 0.3) -> bool:
 	var q: Vector3 = walk(p, radius, false)[0]
 	return Vector2(q.x - p.x, q.z - p.z).length() < 0.01
+
+
+static func _push_out_of_circle(p: Vector3, c: Vector3, radius: float) -> Vector3:
+	var d := Vector2(p.x - c.x, p.z - c.y)
+	var min_d := c.z + radius
+	if d.length() < min_d and d.length() > 0.0001:
+		d = d.normalized() * min_d
+		p.x = c.x + d.x
+		p.z = c.y + d.y
+	return p
 
 
 static func _push_out_of_rect(p: Vector3, r: Rect2, radius: float) -> Vector3:
@@ -375,7 +405,7 @@ func crossings(road: Road) -> Array:
 func entries() -> Array:
 	var out := []
 	for r in roads:
-		if r.is_main() or r.is_collector() or r.is_bike():
+		if r.is_main() or r.is_collector() or r.is_bike() or r.is_play():
 			continue
 		if r.from <= -EDGE + 1.0:
 			out.append({"road": r, "dir": 1, "s": r.from})
@@ -431,7 +461,7 @@ func _find_junctions() -> void:
 		if not a.along_x or a.is_main() or a.is_bike():
 			continue
 		for b in roads:
-			if b.along_x:
+			if b.along_x or b.is_play():
 				continue
 			if b.from > a.centre + 0.01 or b.to < a.centre - 0.01:
 				continue
@@ -618,6 +648,33 @@ func _lay_out_parking() -> void:
 				rects.append(Rect2(Vector2(mid.x, mid.z) - half, half * 2.0))
 				s = far + d * PARK_GAPS[i % PARK_GAPS.size()]
 				i += 1
+
+
+## The Spielstraße: Emma's spot, flower tubs on its sides, and at each end the blue sign for the cars coming in
+## (on their right) and the end sign for those going out.
+func _lay_out_play_street() -> void:
+	var r := play_street
+	emma = r.point(-2.0, 0.9, SIDEWALK_Y)
+	emma_edge = r.point(-2.0, r.width * 0.5 + 1.3, SIDEWALK_Y)
+	var side := r.width * 0.5 + SIDEWALK - PLAY_TUB - 0.05
+	var k := 0
+	var s := r.from + 7.0
+	while s < r.to - 6.0:
+		var p := r.point(s, side * (1.0 if k % 2 == 0 else -1.0), SIDEWALK_Y)
+		tubs.append(p)
+		circles.append(Vector3(p.x, p.z, PLAY_TUB))
+		s += 9.0
+		k += 1
+	for d: int in [1, -1]:
+		var end := r.from if d > 0 else r.to
+		var into := r.axis() * d
+		var right := Vector3(-into.z, 0, into.x)
+		var off := r.width * 0.5 + 0.45
+		for sign in [{"kind": "spiel", "at": right * off, "face": -into},
+				{"kind": "spiel_ende", "at": -right * off, "face": into}]:
+			var pos: Vector3 = r.point(end + d * 1.2, 0.0, SIDEWALK_Y) + sign.at
+			road_signs.append({"kind": sign.kind, "pos": pos, "face": sign.face})
+			circles.append(Vector3(pos.x, pos.z, 0.15))
 
 
 ## Calls add(a, b) for each piece of a line from x0 to x1 that leaves out a gap of `half` around each

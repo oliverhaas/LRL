@@ -19,8 +19,12 @@ const SOUNDS := {
 	"whoosh": preload("res://assets/sfx/whoosh.wav"),
 	"bell": preload("res://assets/sfx/bell.wav"),
 	"quack": preload("res://assets/sfx/quack.wav"),
+	"pop": preload("res://assets/sfx/pop.wav"),
+	"whistle": preload("res://assets/sfx/whistle.wav"),
+	"slurp": preload("res://assets/sfx/slurp.wav"),
 }
-const HORNS := {"truck": "horn_truck", "siren": "siren", "trumpet": "trumpet", "car": "horn_car", "bell": "bell"}
+const HORNS := {"truck": "horn_truck", "siren": "siren", "trumpet": "trumpet", "car": "horn_car", "bell": "bell",
+	"whistle": "whistle", "slurp": "slurp"}
 
 var _ambience: AudioStreamPlayer
 

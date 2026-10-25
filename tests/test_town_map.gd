@@ -55,7 +55,8 @@ func test_up_the_bridge_and_down_again() -> void:
 
 
 func test_junctions_and_entries() -> void:
-	assert_eq(map.junctions.size(), 12, "nine in the grid, three where side streets meet the Schulstraße")
+	assert_eq(map.junctions.size(), 11,
+		"eight in the grid (the Spielplatzweg starts at the Ahornweg), three where side streets meet the Schulstraße")
 	for e in map.entries():
 		assert_false(TownMap.BOUNDS.has_point(Vector2((e.road as Road).point(e.s, 0).x, (e.road as Road).point(e.s, 0).z)),
 			"cars come in outside the walkable area")
@@ -123,3 +124,19 @@ func test_the_park_behind_the_school() -> void:
 	assert_true(map.is_free(Vector3(TownMap.POND.x + TownMap.POND.z + 1.0, 0, TownMap.POND.y)), "round it")
 	assert_true(map.junctions.all(func(j): return not (j.box as Rect2).intersects(r.rect())),
 		"no junction on the Radweg")
+
+
+func test_the_spielstrasse_is_level_with_its_sides_and_has_no_kerb() -> void:
+	var r := map.play_street
+	assert_true(r.is_play())
+	assert_eq(map.roads[map.roads.size() - 2], r, "just before the Radweg")
+	var mid := (r.from + r.to) * 0.5
+	assert_eq(map.road_at(r.point(mid, 0.0)), r)
+	assert_almost_eq(map.ground_height(r.point(mid, 0.0)), TownMap.SIDEWALK_Y, 0.001, "level with the paving")
+	assert_almost_eq(map.ground_height(r.point(r.from + TownMap.PLAY_RAMP * 0.5, 0.0)),
+		(TownMap.ROAD_Y + TownMap.SIDEWALK_Y) * 0.5, 0.001, "halfway up the ramp from the Lindenstraße")
+	assert_true(map.curb(r.point(mid, r.width * 0.5 + 0.5)).is_empty(), "no kerb to look from")
+	assert_true(map.junctions.all(func(j): return j.x_road != r and j.z_road != r), "no junction")
+	for t in map.tubs:
+		assert_false(r.contains(t), "the tubs stand beside the carriageway")
+	assert_true(map.is_free(map.emma), "Emma's spot")

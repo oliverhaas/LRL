@@ -3,8 +3,9 @@ extends Node3D
 ## Step onto the road without looking and something ridiculous appears out of thin air on the side you
 ## didn't check, in a puff of smoke, and comes straight for you. It always gets you, then stops dead
 ## and stays, so the wide shot shows what it was. Set foot on the Hauptstraße and a whole herd or
-## convoy comes, across all four lanes; on the Radweg a whole bike race. Given a route, it takes it
-## (round a corner, where a car was about to go) until the player is just ahead.
+## convoy comes, across all four lanes; on the Radweg a whole bike race; in the Spielstraße something
+## slow but huge. Given a route, it takes it (round a corner, or along the Spielstraße, where a car was
+## about to go) until the player is just ahead.
 
 signal hit(vehicle: Node3D, entry: Dictionary)
 
@@ -45,6 +46,13 @@ const MEGA := [
 const RADWEG := [
 	{"id": "radrennen", "model": "bike", "scale": 1.0, "speed": 12.0, "name": "ein ganzes Radrennen",
 		"horn": "bell", "weight": 4.0, "count": 13, "abreast": 3, "spacing": 2.3},
+]
+## For the Spielstraße: slow, but there is no getting out of the way once it is there.
+const SPIELSTRASSE := [
+	{"id": "dampfwalze", "model": "steamroller", "scale": 1.0, "speed": 6.0, "name": "eine Dampfwalze",
+		"horn": "whistle", "weight": 1.0},
+	{"id": "schnecke", "model": "snail", "scale": 1.0, "speed": 6.0, "name": "eine Riesenschnecke",
+		"horn": "slurp", "weight": 1.0},
 ]
 
 var rng := RandomNumberGenerator.new()
@@ -87,7 +95,7 @@ func pick(from: Array = CATALOG) -> Dictionary:
 
 ## Looks up an entry by id in both catalogues, or {}.
 static func find(id: String) -> Dictionary:
-	for e in CATALOG + MEGA + RADWEG:
+	for e in CATALOG + MEGA + RADWEG + SPIELSTRASSE:
 		if e.id == id:
 			return e
 	return {}
@@ -141,6 +149,10 @@ func heading() -> Vector3:
 func _model(e: Dictionary, path: String) -> Node3D:
 	if path == "bike":
 		return Bike.new(true, rng.randi())
+	if path == "steamroller":
+		return Oddities.steamroller()
+	if path == "snail":
+		return Oddities.snail()
 	var model: Node3D = load(path).instantiate()
 	model.scale = Vector3.ONE * e.scale
 	model.rotation.y = deg_to_rad(e.get("yaw", 0.0))

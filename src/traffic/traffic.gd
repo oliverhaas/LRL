@@ -87,7 +87,7 @@ func prefill(keep_clear: Vector3) -> void:
 	while _residential_count() < RESIDENTIAL_CARS and tries < 200:
 		tries += 1
 		var r: Road = map.roads[rng.randi() % map.roads.size()]
-		if r.is_main() or r.is_collector() or r.is_bike():
+		if r.is_main() or r.is_collector() or r.is_bike() or r.is_play():
 			continue
 		var d := 1 if rng.randf() < 0.5 else -1
 		var s := rng.randf_range(maxf(r.from, -110.0) + 6.0, minf(r.to, 110.0) - 6.0)
@@ -209,6 +209,17 @@ func _spawn_residential(r: Road, d: int, s: float, turn := 0) -> Car:
 ## `turn` along it; after that it drives on like any other.
 func send_turning(r: Road, d: int, s: float, turn: int) -> Car:
 	return _spawn_residential(r, d, s, turn)
+
+
+## A car at p facing `facing` for a route the caller gives it (add_point); from where that ends, on
+## r at s driving way d, it drives on like any other.
+func send_route(p: Vector3, facing: Vector3, r: Road, d: int, s: float) -> Car:
+	var model: String = Car.MODELS[rng.randi() % Car.MODELS.size()]
+	var c := _make_car(model, p, facing, _speed_on(r))
+	c.plan_road = r
+	c.plan_dir = d
+	c.plan_s = s
+	return c
 
 
 ## The car that will soonest drive over the line across r at s (along it), within reach metres of

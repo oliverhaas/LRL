@@ -6,7 +6,9 @@ extends RefCounted
 ## Paul's dad backs his car out of the driveway when the child comes along. "raser": the way (+1
 ## east, -1 west) a car comes that runs the red at the pedestrian light. A goal with "ducks" feeds
 ## the ducks on the pond. "abbieger": the side street a car turns into, at the corner the child
-## crosses it.
+## crosses it. "spielstrasse": cars drive through the Spielstraße while the child plays there; a goal
+## with "bubbles" is done once the child has caught that many of Emma's bubbles and the cars are
+## through.
 
 
 static func all(map: TownMap) -> Array:
@@ -17,6 +19,7 @@ static func all(map: TownMap) -> Array:
 	var ampel_x: float = TownMap.CROSSINGS[1].x
 	var north_kerb := TownMap.SCHUL_Z - TownMap.SCHUL_W * 0.5 - 0.7
 	var south_kerb := TownMap.SCHUL_Z + TownMap.SCHUL_W * 0.5 + 0.7
+	var emma := map.emma + map.play_street.axis() * 1.7  # in front of her
 	return [
 		{
 			"title": "Brötchen holen",
@@ -45,6 +48,19 @@ static func all(map: TownMap) -> Array:
 				{"pos": s.spielplatz.door, "text": "Zurück zu Mats"},
 			],
 			"done": "Danke! Jetzt spielt Mats lieber im Sandkasten.",
+		},
+		{
+			"title": "Seifenblasen",
+			"start": "spielplatz",
+			"lines": "Emma macht Seifenblasen, gleich um die Ecke in der Spielstraße.\nDa darfst du auf der Straße spielen!",
+			"rule": "In der Spielstraße darfst du spielen.\nKommt ein Auto: an den Rand und warten!",
+			"spielstrasse": true,
+			"goals": [
+				{"pos": emma, "text": "Zu Emma in die Spielstraße"},
+				{"pos": emma, "text": "Fang 8 Seifenblasen", "bubbles": 8},
+				{"pos": s.spielplatz.door, "text": "Zurück zu Mats"},
+			],
+			"done": "So viele Seifenblasen! Emma winkt dir nach.",
 		},
 		{
 			"title": "Bonbons kaufen",

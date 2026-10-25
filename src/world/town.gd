@@ -4,8 +4,9 @@ extends Node3D
 ## gardens behind hedges and fences, trees and lamps, the footbridge over the Hauptstraße, the square
 ## with the shops, home, the bakery and the playground; along the Schulstraße the zebra crossing, the
 ## markings at the light, the ice-cream parlour, Oma's house and the school; behind the school the
-## park with the Radweg, the pond and its ducks. Repeated small things (fences, trees, hedges, kerbs,
-## road paint) are drawn as MultiMeshes.
+## park with the Radweg, the pond and its ducks; beside the playground the Spielstraße with chalk on
+## the paving, flower tubs and Emma blowing bubbles. Repeated small things (fences, trees, hedges,
+## kerbs, road paint) are drawn as MultiMeshes.
 
 const SUBURB := "res://assets/kenney/suburban/"
 const CITY := "res://assets/kenney/city/"
@@ -27,6 +28,7 @@ const RY := TownMap.ROAD_Y
 var map: TownMap
 var playground: Node3D  ## Mats kicks his ball from here
 var ducks: Ducks
+var bubbles: Bubbles
 
 var _rng := RandomNumberGenerator.new()
 var _cache := {}
@@ -195,6 +197,9 @@ func _streets() -> void:
 		if r.is_bike():
 			_radweg(r)
 			continue
+		if r.is_play():
+			_play_street(r)
+			continue
 		if not r.along_x and rect.end.y > edge:
 			rect.size.y = edge - rect.position.y  # stop at the Schulstraße, so its markings show
 		slab(rect, -0.15, RY, 0, r)
@@ -232,6 +237,51 @@ func _radweg(r: Road) -> void:
 	for d in [1.0, -1.0]:
 		var at := r.point(gate - d * 7.0, d * (r.width * 0.5 + 0.45), Y)
 		add_child(Signs.post(Signs.bike(), Vector2(0.6, 0.6), at, r.axis() * -d))
+
+
+## The Spielstraße: warm pavers level with the sidewalks, ramps down to the streets at its ends, a
+## gutter of kerb stone along each side, flower tubs, chalk drawings, and Emma with her bubbles.
+func _play_street(r: Road) -> void:
+	var rect := r.rect()
+	var ramp := TownMap.PLAY_RAMP
+	var inner := rect.grow_individual(0, -ramp, 0, -ramp)
+	slab(inner, RY - 0.1, Y, 13)
+	for end in [r.from, r.to]:
+		var d := 1.0 if end == r.from else -1.0
+		var ramp_box := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		var rise := Y - RY
+		var length := sqrt(ramp * ramp + rise * rise)
+		mesh.size = Vector3(r.width, 0.1, length)
+		ramp_box.mesh = mesh
+		ramp_box.material_override = ground_material(13)
+		ramp_box.position = r.point(end + d * ramp * 0.5, 0.0, (RY + Y) * 0.5 - 0.05)
+		ramp_box.rotation.x = -d * atan2(rise, ramp)
+		add_child(ramp_box)
+	for side in [-1.0, 1.0]:
+		box(3, r.point((r.from + r.to) * 0.5, side * (r.width * 0.5 - 0.15), Y + 0.003),
+			Vector3(0.3, 0.01, inner.size.y))
+	for t in map.tubs:
+		batch(SUBURB + "planter.glb", t, 4.0, PI / 2)
+	for c in [{"tex": Chalk.hopscotch(), "s": 4.0, "off": -1.2, "size": Vector2(1.3, 3.2), "yaw": 0.0},
+			{"tex": Chalk.sun(), "s": -12.0, "off": 1.1, "size": Vector2(1.3, 1.3), "yaw": 0.6},
+			{"tex": Chalk.flower(), "s": -21.0, "off": -1.4, "size": Vector2(1.1, 1.1), "yaw": PI + 0.3},
+			{"tex": Chalk.sun(), "s": 8.5, "off": 1.6, "size": Vector2(0.9, 0.9), "yaw": 2.0}]:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = c.tex
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.roughness = 1.0
+		var q := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = c.size
+		q.mesh = plane
+		q.material_override = mat
+		q.position = r.point(c.s, c.off, Y + 0.004)
+		q.rotation.y = c.yaw
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(q)
+	bubbles = Bubbles.new(map)
+	add_child(bubbles)
 
 
 ## The four edges of a block: where the kerb runs, the lot edge behind the sidewalk, which way is
@@ -275,7 +325,8 @@ func _house_block(b: Dictionary) -> void:
 	for e in _edges(r, lot):
 		if e.road == null:
 			continue
-		_kerb(e, e.s0 - TownMap.SIDEWALK, e.s1 + TownMap.SIDEWALK)
+		if not e.road.is_play():
+			_kerb(e, e.s0 - TownMap.SIDEWALK, e.s1 + TownMap.SIDEWALK)
 		_frontage(e, b.kind == "playground")
 	_backyard_trees(lot)
 
@@ -694,8 +745,14 @@ func _crossings() -> void:
 				var lane := r.centre + r.lane_offset(int(d))
 				box(8, Vector3(x - d * (half + Signals.STOP_BACK), y, lane), Vector3(0.35, 0.012, r.width * 0.5 - 0.2))
 	for s in map.road_signs:
-		var tex: Texture2D = Signs.zebra() if s.kind == "zebra" else Signs.children()
-		var size := Vector2(0.62, 0.62) if s.kind == "zebra" else Vector2(0.72, 0.66)
+		var tex: Texture2D = Signs.children()
+		var size := Vector2(0.72, 0.66)
+		if s.kind == "zebra":
+			tex = Signs.zebra()
+			size = Vector2(0.62, 0.62)
+		elif s.kind in ["spiel", "spiel_ende"]:
+			tex = Signs.play_street(s.kind == "spiel_ende")
+			size = Vector2(0.9, 0.6)
 		add_child(Signs.post(tex, size, s.pos, s.face))
 
 
