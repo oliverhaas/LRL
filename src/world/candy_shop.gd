@@ -10,10 +10,10 @@ var _mat: StandardMaterial3D
 
 func _ready() -> void:
 	var b: Node3D = load("res://assets/kenney/city/building-a.glb").instantiate()
-	b.scale = Vector3.ONE * Street.BUILDING_SCALE
+	b.scale = Vector3.ONE * 10.0
 	b.rotation.y = PI
 	add_child(b)
-	var box := Street.mesh_aabb(b)
+	var box := Town.mesh_aabb(b)
 	b.position = Vector3(-DOOR_OFFSET, -position.y, -(box.end.z - global_position.z))
 	_awning()
 	_sign()

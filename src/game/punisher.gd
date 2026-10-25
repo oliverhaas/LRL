@@ -2,27 +2,43 @@ class_name Punisher
 extends Node3D
 ## Step onto the road without looking and something ridiculous appears out of thin air on the side you
 ## didn't check, in a puff of smoke, and comes straight for you. It always gets you, then stops dead
-## and stays, so the wide shot shows what it was.
+## and stays, so the wide shot shows what it was. Set foot on the Hauptstraße and a whole herd or
+## convoy comes, across all four lanes.
 
 signal hit(vehicle: Node3D, entry: Dictionary)
 
 const SPAWN_DIST := 20.0
+const MAIN_SPAWN_DIST := 30.0
 const STOP_DIST := 0.8  ## how far it slides after the hit
+const SWERVE_DIST := 10.0  ## how far before the player it starts to steer at them
+const CARS := "res://assets/kenney/cars/"
+const ELEPHANT := "res://assets/models/elephant.glb"
 const CATALOG := [
-	{"id": "muellauto", "model": "res://assets/kenney/cars/garbage-truck.glb", "scale": 1.8, "speed": 17.0,
+	{"id": "muellauto", "model": CARS + "garbage-truck.glb", "scale": 1.8, "speed": 17.0,
 		"name": "ein Müllauto", "horn": "truck", "weight": 3.0},
-	{"id": "feuerwehr", "model": "res://assets/kenney/cars/firetruck.glb", "scale": 1.8, "speed": 19.0,
+	{"id": "feuerwehr", "model": CARS + "firetruck.glb", "scale": 1.8, "speed": 19.0,
 		"name": "die Feuerwehr", "horn": "siren", "weight": 2.5},
-	{"id": "paketauto", "model": "res://assets/kenney/cars/delivery.glb", "scale": 1.7, "speed": 17.0,
+	{"id": "paketauto", "model": CARS + "delivery.glb", "scale": 1.7, "speed": 17.0,
 		"name": "ein Paketauto", "horn": "truck", "weight": 2.0},
-	{"id": "elefant", "model": "res://assets/models/elephant.glb", "scale": 0.0167, "speed": 13.0,
-		"name": "ein Elefant", "horn": "trumpet", "weight": 2.5, "yaw": 90.0},
-	{"id": "traktor", "model": "res://assets/kenney/cars/tractor.glb", "scale": 1.9, "speed": 15.0,
+	{"id": "elefant", "model": ELEPHANT, "scale": 0.0167, "speed": 13.0,
+		"name": "ein Elefant", "horn": "trumpet", "weight": 2.5, "yaw": 90.0, "bounce": true},
+	{"id": "traktor", "model": CARS + "tractor.glb", "scale": 1.9, "speed": 15.0,
 		"name": "ein Traktor", "horn": "truck", "weight": 1.5},
-	{"id": "rennauto", "model": "res://assets/kenney/cars/race.glb", "scale": 1.5, "speed": 30.0,
+	{"id": "rennauto", "model": CARS + "race.glb", "scale": 1.5, "speed": 30.0,
 		"name": "ein Rennauto", "horn": "car", "weight": 1.2},
-	{"id": "krankenwagen", "model": "res://assets/kenney/cars/ambulance.glb", "scale": 1.7, "speed": 18.0,
+	{"id": "krankenwagen", "model": CARS + "ambulance.glb", "scale": 1.7, "speed": 18.0,
 		"name": "ein Krankenwagen", "horn": "siren", "weight": 1.0},
+]
+## For the Hauptstraße: a leader and a crowd behind it, filling every lane.
+const MEGA := [
+	{"id": "herde", "model": ELEPHANT, "scale": 0.0167, "speed": 14.0, "name": "eine ganze Elefantenherde",
+		"horn": "trumpet", "weight": 3.0, "yaw": 90.0, "bounce": true, "count": 9},
+	{"id": "konvoi", "model": CARS + "truck.glb", "scale": 1.8, "speed": 18.0, "name": "ein Lastwagen-Konvoi",
+		"horn": "truck", "weight": 2.0, "count": 10,
+		"mix": [CARS + "truck.glb", CARS + "garbage-truck.glb", CARS + "truck-flat.glb", CARS + "delivery.glb"]},
+	{"id": "blaulicht", "model": CARS + "firetruck.glb", "scale": 1.8, "speed": 20.0,
+		"name": "eine Blaulicht-Parade", "horn": "siren", "weight": 2.0, "count": 10,
+		"mix": [CARS + "firetruck.glb", CARS + "ambulance.glb", CARS + "police.glb"]},
 ]
 
 var rng := RandomNumberGenerator.new()
@@ -44,44 +60,85 @@ func _ready() -> void:
 	rng.randomize()
 
 
-func pick() -> Dictionary:
+## A random entry from the catalogue, never the same twice in a row.
+func pick(from: Array = CATALOG) -> Dictionary:
 	var total := 0.0
-	for e in CATALOG:
+	for e in from:
 		if e.id != _last_id:
 			total += e.weight
 	var r := rng.randf() * total
-	for e in CATALOG:
+	for e in from:
 		if e.id == _last_id:
 			continue
 		r -= e.weight
 		if r <= 0.0:
 			_last_id = e.id
 			return e
-	_last_id = CATALOG[0].id
-	return CATALOG[0]
+	_last_id = from[0].id
+	return from[0]
 
 
-## Makes the vehicle appear SPAWN_DIST away from player_pos toward side_dir, facing the player.
-func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3) -> Node3D:
+## Looks up an entry by id in both catalogues, or {}.
+static func find(id: String) -> Dictionary:
+	for e in CATALOG + MEGA:
+		if e.id == id:
+			return e
+	return {}
+
+
+## Makes the vehicle appear `dist` away from player_pos toward side_dir, facing the player. On a
+## road it comes in the lane by the kerb, like real traffic; with a "count" in the entry, a crowd
+## follows in the other lanes.
+func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_DIST, road: Road = null) -> Node3D:
 	clear()
 	entry = e
 	vehicle = Node3D.new()
 	add_child(vehicle)
-	var model: Node3D = load(e.model).instantiate()
-	model.scale = Vector3.ONE * e.scale
-	model.rotation.y = deg_to_rad(e.get("yaw", 0.0))
-	vehicle.add_child(model)
-	vehicle.position = Vector3(player_pos.x, Street.ROAD_Y, player_pos.z) + side_dir.normalized() * SPAWN_DIST
+	vehicle.add_child(_model(e, e.model))
+	vehicle.position = Vector3(player_pos.x, TownMap.ROAD_Y, player_pos.z) + side_dir.normalized() * dist
+	if road:
+		var d := 1 if side_dir.dot(road.axis()) < 0.0 else -1
+		vehicle.position = road.point(road.along(vehicle.position), road.lane_offset(d, road.lanes - 1), TownMap.ROAD_Y)
 	_dir = -side_dir.normalized()
 	vehicle.rotation.y = atan2(_dir.x, _dir.z)
 	_speed = e.speed
 	_done = false
 	_front = 0.0
-	var box := Street.mesh_aabb(vehicle)
+	var box := Town.mesh_aabb(vehicle)
 	for i in 8:
 		_front = maxf(_front, (box.get_endpoint(i) - vehicle.position).dot(_dir))
+	if road and e.has("count"):
+		_crowd(e, road)
 	_puff(vehicle.position)
 	return vehicle
+
+
+func _model(e: Dictionary, path: String) -> Node3D:
+	var model: Node3D = load(path).instantiate()
+	model.scale = Vector3.ONE * e.scale
+	model.rotation.y = deg_to_rad(e.get("yaw", 0.0))
+	return model
+
+
+## The rest of the herd: in every lane, staggered behind the leader. Children of the vehicle, so
+## they move and stop with it. Local +X points to the leader's left.
+func _crowd(e: Dictionary, road: Road) -> void:
+	var lanes := []
+	for d in [1, -1]:
+		for lane in road.lanes:
+			lanes.append(road.point(road.along(vehicle.position), road.lane_offset(d, lane), TownMap.ROAD_Y))
+	var left := Vector3(_dir.z, 0, -_dir.x)
+	var mix: Array = e.get("mix", [e.model])
+	for k in e.count - 1:
+		var p: Vector3 = lanes[k % lanes.size()]
+		var row: int = k / lanes.size()
+		var side := (p - vehicle.position).dot(left)
+		var back: float = 5.5 + row * 8.0 + rng.randf_range(0.0, 3.0)
+		if absf(side) < 1.5 and row == 0:
+			back += 6.0
+		var m := _model(e, mix[(k + 1) % mix.size()])
+		m.position = Vector3(side, 0, -back) + m.position
+		vehicle.add_child(m)
 
 
 func clear() -> void:
@@ -94,16 +151,20 @@ func clear() -> void:
 func tick(dt: float) -> void:
 	if vehicle == null:
 		return
-	if entry.id == "elefant":
+	if entry.get("bounce", false):
 		_bounce += dt * _speed * 0.9
-		vehicle.get_child(0).position.y = absf(sin(_bounce)) * 0.35 * _speed / float(entry.speed)
+		var k := _speed / float(entry.speed)
+		for i in vehicle.get_child_count():
+			var m := vehicle.get_child(i) as Node3D
+			m.position.y = absf(sin(_bounce + i * 1.3)) * 0.35 * k
 	if not _done and target:
 		var to := target.global_position - vehicle.position
 		to.y = 0.0
-		# keep coming along the street, but steer onto the player's line
+		# keep coming along the street in its lane, and swerve onto the player only at the end
 		var along := to.dot(_dir)
 		var side := to - _dir * along
-		vehicle.position += side * minf(1.0, dt * 6.0)
+		var near := clampf(1.0 - (along - _front) / SWERVE_DIST, 0.0, 1.0)
+		vehicle.position += side * minf(1.0, dt * 9.0 * near)
 		if along < _front + 0.9:
 			_done = true
 			_brake = _speed * _speed / (2.0 * STOP_DIST)

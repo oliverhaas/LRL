@@ -1,0 +1,86 @@
+shader_type spatial;
+// Street surfaces in world space, so overlapping pieces match: asphalt (with lane markings on the
+// Hauptstraße), sidewalk slabs, grass, kerb stone, square pavers and hedge leaves.
+
+uniform int kind = 0; // 0 asphalt, 1 slabs, 2 grass, 3 kerb, 4 pavers, 5 hedge, 6 sand, 7 concrete
+uniform float road_centre = 0.0;
+uniform float road_width = 0.0; // > 0: lane markings for a four-lane road along X
+
+varying vec3 wpos;
+varying vec3 wnorm;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+vec3 to_linear(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+
+// 1 on a joint line of a grid with cell size `cell`, fading out where the pattern gets too fine.
+float joints(vec2 p, vec2 cell, float w) {
+	vec2 q = p / cell;
+	vec2 fw = fwidth(q);
+	vec2 g = abs(fract(q + 0.5) - 0.5);
+	vec2 l = 1.0 - smoothstep(vec2(w) - fw, vec2(w) + fw, g);
+	float fade = clamp(1.5 - max(fw.x, fw.y) * 3.0, 0.0, 1.0);
+	return max(l.x, l.y) * fade;
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	vec2 p = wpos.xz;
+	vec3 c;
+	float rough = 0.92;
+	if (kind == 0) {
+		float n = noise(p * 1.3) * 0.55 + noise(p * 7.0) * 0.45;
+		c = vec3(0.33, 0.34, 0.37) * (0.9 + 0.18 * n);
+		if (road_width > 0.0) {
+			float a = abs(p.y - road_centre);
+			float hw = road_width * 0.5;
+			float m = 1.0 - smoothstep(0.06, 0.08, abs(a - 0.2));
+			m = max(m, (1.0 - smoothstep(0.06, 0.08, abs(a - hw * 0.5))) * step(fract(p.x / 9.0), 0.4));
+			m = max(m, 1.0 - smoothstep(0.08, 0.1, abs(a - (hw - 0.35))));
+			c = mix(c, vec3(0.94, 0.94, 0.9), m);
+		}
+	} else if (kind == 1) {
+		float n = hash(floor(p / 0.4));
+		c = vec3(0.74, 0.73, 0.70) * (0.95 + 0.07 * n);
+		c = mix(c, c * 0.75, joints(p, vec2(0.4), 0.05));
+	} else if (kind == 2) {
+		float n = noise(p * 0.5) * 0.6 + noise(p * 3.5) * 0.4;
+		c = mix(vec3(0.36, 0.58, 0.25), vec3(0.50, 0.70, 0.32), n);
+	} else if (kind == 3) {
+		c = vec3(0.84, 0.83, 0.80) * (0.96 + 0.06 * noise(p * 3.0));
+	} else if (kind == 4) {
+		vec2 q = p / vec2(0.5, 0.25);
+		q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
+		float n = hash(floor(q));
+		c = mix(vec3(0.80, 0.60, 0.50), vec3(0.76, 0.70, 0.64), step(0.6, n)) * (0.94 + 0.08 * n);
+		c = mix(c, c * 0.75, joints(q, vec2(1.0), 0.06));
+	} else if (kind == 5) {
+		vec2 s = abs(wnorm.y) > 0.5 ? p : vec2(wpos.x + wpos.z, wpos.y);
+		float n = noise(s * 2.6) * 0.6 + noise(s * 9.0) * 0.4;
+		c = mix(vec3(0.18, 0.40, 0.18), vec3(0.34, 0.58, 0.24), n);
+		rough = 1.0;
+	} else if (kind == 6) {
+		float n = noise(p * 4.0);
+		c = vec3(0.93, 0.83, 0.6) * (0.92 + 0.12 * n);
+	} else {
+		float n = noise(p * 2.0 + wpos.y);
+		c = vec3(0.78, 0.77, 0.75) * (0.94 + 0.08 * n);
+	}
+	ALBEDO = to_linear(c);
+	ROUGHNESS = rough;
+}

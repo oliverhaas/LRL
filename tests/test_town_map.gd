@@ -1,0 +1,61 @@
+extends GutTest
+## The town as data: which street a point is on, kerbs, where a walker may go, the bridge.
+
+var map: TownMap
+
+
+func before_all() -> void:
+	map = TownMap.new()
+
+
+func test_streets_and_sidewalks() -> void:
+	assert_eq(map.road_at(Vector3(0, 0, 42)).name, "Gartenstraße")
+	assert_eq(map.road_at(Vector3(30, 0, 16)).name, "Ahornweg")
+	assert_true(map.road_at(Vector3(0, 0, -62)).is_main())
+	assert_null(map.road_at(Vector3(-4.5, 0, 42)), "sidewalk")
+	assert_almost_eq(map.ground_height(Vector3(-4.5, 0, 42)), TownMap.SIDEWALK_Y, 0.001)
+	assert_almost_eq(map.ground_height(Vector3(0, 0, 42)), TownMap.ROAD_Y, 0.001)
+
+
+func test_kerb_points_into_the_street() -> void:
+	var c := map.curb(Vector3(-3.6, 0, 42))
+	assert_eq(c.road.name, "Gartenstraße")
+	assert_almost_eq(c.across.x, 1.0, 0.001)
+	assert_almost_eq(c.dist, 0.6, 0.001)
+
+
+func test_houses_and_hedges_block_the_way() -> void:
+	var r: Array = map.walk(Vector3(-10, 0, 42), 0.3, false)
+	assert_gt((r[0] as Vector3).x, -5.6, "pushed out of the lot onto the sidewalk")
+	assert_false(map.is_free(Vector3(10, 0, -41.9)), "hedge")
+	assert_true(map.is_free(Vector3(20, 0, -41.9)), "gap in the hedge at the bridge")
+
+
+func test_every_errand_door_and_route_point_is_walkable() -> void:
+	for key in map.spots:
+		assert_true(map.is_free(map.spots[key].door), key)
+	for route in Autopilot.ROUTES:
+		for node in route:
+			if node.has("to"):
+				assert_true(map.is_free(node.to) or map.bridge.at_foot(node.to), str(node.to))
+
+
+func test_up_the_bridge_and_down_again() -> void:
+	var p := Vector3(20, 0, -42.5)
+	var on := false
+	var top := 0.0
+	while p.z > -84.0:
+		p.z -= 0.1
+		var r: Array = map.walk(p, 0.3, on)
+		p = r[0]
+		on = r[1]
+		top = maxf(top, map.walk_height(p, on))
+	assert_false(on)
+	assert_almost_eq(top, TownMap.FootBridge.DECK, 0.01)
+
+
+func test_junctions_and_entries() -> void:
+	assert_eq(map.junctions.size(), 9)
+	for e in map.entries():
+		assert_false(TownMap.BOUNDS.has_point(Vector2((e.road as Road).point(e.s, 0).x, (e.road as Road).point(e.s, 0).z)),
+			"cars come in outside the walkable area")

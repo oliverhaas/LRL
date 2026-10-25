@@ -25,9 +25,26 @@ and children want to see it again.
   too close, it hits too, and the banner explains that cars can't stop at once.
 - Reaching the shop door wins.
 
+## Part 2: the town
+
+- A small German residential quarter on a grid: quiet two-way streets 6 m wide at 30 km/h with
+  wide sidewalks, front gardens, hedges and street lamps; a few cars potter through, turn at the
+  junctions and take turns. The streets you cross are narrow and calm on purpose.
+- In the north the Hauptstraße: four lanes at 50, cars and lorries all the time, a green strip and
+  railings in front of it. It is never crossed on foot. Stepping onto it at all summons a whole
+  elephant herd, a lorry convoy or a blue-light parade across every lane, looking or not, and the
+  banner says "Nimm die Brücke". A footbridge goes over it to the square with the candy shop.
+- The day is four errands, each with a card, a goal on the HUD, a compass arrow with the distance
+  and a light column at the goal: Brötchen holen (across the street from home to the bakery), Ab
+  zum Spielplatz (around the corner, where Mats waits), Bonbons kaufen (over the bridge), Nach Hause
+  (three kerbs). Each one adds a kerb or a rule.
+- A knock puts you back on the kerb where it went wrong.
+
 ## Later lessons (ideas)
 
 - Zebra crossing: cars stop, but only if you wait until they do.
 - Traffic lights: green man, red man, and the car that runs a late amber.
 - Parked cars: step out to the edge of the parked car and look from there.
 - A ball rolls into the street.
+- A car backs out of a driveway.
+- A traffic light on a bigger collector street.

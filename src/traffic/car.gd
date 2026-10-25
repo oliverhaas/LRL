@@ -1,21 +1,35 @@
 class_name Car
 extends Node3D
-## A car driving along a lane. It keeps its distance to the car in front, and brakes for a person on
-## the road ahead if it still can; if it is too close to stop, it can't.
+## A car following a path through the streets. It keeps its distance to the car in front, slows down
+## for bends, waits until a junction is free, and brakes for a person on the road ahead if it still
+## can; if it is too close to stop, it can't.
 
 const MODELS := ["sedan", "sedan-sports", "hatchback-sports", "suv", "suv-luxury", "taxi", "van", "police",
 	"delivery"]
+const TRUCKS := ["truck", "truck-flat", "delivery", "garbage-truck", "delivery-flat"]
 const SCALE := 1.35
-const BRAKE := 7.0  ## m/s^2
+const BRAKE := 7.0  ## m/s^2, full braking
+const EASE := 3.5  ## m/s^2, braking for bends, stop lines and the car in front
 const REACTION := 0.4  ## seconds before the driver reacts
 const ACCEL := 2.5
+const LOOKAHEAD := 40.0
 
-var dir := 1.0  ## +1 drives east, -1 west
-var lane_z := 0.0
-var cruise := 11.0
-var speed := 11.0
+var cruise := 8.3
+var speed := 8.3
 var half_length := 1.7
 var half_width := 1.0
+var heading := Vector3(0, 0, 1)
+## The rest of the route: points, and for each a speed limit and a junction mark (+n: entering
+## junction n-1 here, -n: leaving it, 0: nothing).
+var path: Array[Vector3] = []
+var limits: Array[float] = []
+var marks: Array[int] = []
+## Where the planned route ends: on which road, which way, and where along it.
+var plan_road: Road
+var plan_dir := 1
+var plan_s := 0.0
+var leaving := false  ## the route runs out of the map; the car goes when it gets there
+var holds := -1  ## the junction this car has reserved
 var honked := false
 var hit_someone := false
 var halted := false
@@ -25,62 +39,70 @@ var _wheel_r := 0.4
 var _engine: AudioStreamPlayer3D
 
 
-func setup(model: String, lane: float, direction: float, start_x: float, cruise_speed: float) -> void:
-	lane_z = lane
-	dir = direction
+func setup(model: String, pos: Vector3, facing: Vector3, cruise_speed: float, scale_by := SCALE) -> void:
 	cruise = cruise_speed
 	speed = cruise_speed
 	var m: Node3D = load("res://assets/kenney/cars/%s.glb" % model).instantiate()
-	m.scale = Vector3.ONE * SCALE
+	m.scale = Vector3.ONE * scale_by
 	add_child(m)
-	position = Vector3(start_x, Street.ROAD_Y, lane)
-	rotation.y = PI / 2 * dir
+	position = pos
+	heading = facing.normalized()
+	rotation.y = atan2(heading.x, heading.z)
 	for w in m.find_children("wheel*", "", true, false):
 		_wheels.append(w)
-	half_length = 1.72 if model != "delivery" else 2.0
-	half_width = 1.0
+	half_length = 1.72 * scale_by / SCALE
+	if model in TRUCKS:
+		half_length = 2.3 * scale_by / SCALE
+	half_width = 1.0 * scale_by / SCALE
+
+
+func add_point(p: Vector3, limit: float, mark := 0) -> void:
+	path.append(p)
+	limits.append(limit)
+	marks.append(mark)
 
 
 func add_engine_sound(stream: AudioStream) -> void:
 	_engine = AudioStreamPlayer3D.new()
 	_engine.stream = stream
 	_engine.unit_size = 4.0
-	_engine.max_distance = 70.0
+	_engine.max_distance = 60.0
 	_engine.volume_db = -14.0
-	_engine.bus = "Master"
 	add_child(_engine)
 	_engine.play(randf() * 0.9)
 
 
-## Distance along the lane from this car's nose to a point (negative when the point is behind).
-func ahead_distance(p: Vector3) -> float:
-	return (p.x - position.x) * dir - half_length
+## Unit vector to the car's right.
+func right() -> Vector3:
+	return Vector3(-heading.z, 0, heading.x)
+
+
+## p in the car's frame: x = ahead of the centre, y = to the right.
+func local(p: Vector3) -> Vector2:
+	var d := p - position
+	return Vector2(d.dot(heading), d.dot(right()))
 
 
 func stopping_distance() -> float:
 	return speed * REACTION + speed * speed / (2.0 * BRAKE)
 
 
-func in_my_lane(p: Vector3, margin := 0.4) -> bool:
-	return absf(p.z - lane_z) < half_width + margin
-
-
 ## Does the car's body overlap a round walker at p?
 func overlaps(p: Vector3, radius: float) -> bool:
-	var dx := absf(p.x - position.x)
-	var dz := absf(p.z - position.z)
-	return dx < half_length + radius and dz < half_width + radius
+	var l := local(p)
+	return absf(l.x) < half_length + radius and absf(l.y) < half_width + radius
 
 
-## leader_gap: free road to the car in front (INF when none). walker: where the player is, or null.
-func tick(dt: float, leader_gap: float, walker: Variant) -> void:
-	var want := cruise
-	if leader_gap < 14.0:
-		want = minf(want, maxf(0.0, (leader_gap - 4.0) * 1.2))
+## leader_gap: free road to the car in front (INF when none). walker: a person on the road, or null.
+## owners: junction index -> the car that has reserved it.
+func tick(dt: float, leader_gap: float, walker: Variant, owners: Dictionary) -> void:
+	var want := minf(cruise, _plan_speed(owners))
+	if leader_gap < 30.0:
+		want = minf(want, sqrt(2.0 * EASE * maxf(0.0, leader_gap - 2.5)))
 	if walker != null and not hit_someone:
-		var w: Vector3 = walker
-		var d := ahead_distance(w)
-		if Street.is_on_road(w) and in_my_lane(w, 0.8) and d > 0.0 and d < 45.0:
+		var l := local(walker)
+		var d := l.x - half_length
+		if absf(l.y) < half_width + 1.0 and d > 0.0 and d < 45.0:
 			if d > stopping_distance() * 0.8 + 1.0 or speed < 1.0:
 				want = 0.0 if d < 25.0 + speed else want * 0.5
 				if not honked and d < 30.0:
@@ -88,15 +110,80 @@ func tick(dt: float, leader_gap: float, walker: Variant) -> void:
 					_honk()
 	if hit_someone or halted:
 		want = 0.0
-	var rate := BRAKE if want < speed else ACCEL
+	var rate := ACCEL
+	if want < speed:
+		rate = BRAKE if halted or want < speed - 2.0 else EASE
 	if hit_someone:
 		rate = BRAKE * 3.0  # slams the brakes, so it doesn't roll over the child it just knocked away
 	speed = move_toward(speed, want, rate * dt)
-	position.x += dir * speed * dt
+	_advance(speed * dt, owners)
+	rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), 1.0 - exp(-dt * 14.0))
 	for w in _wheels:
 		w.rotate_object_local(Vector3.RIGHT, speed * dt / _wheel_r)
 	if _engine:
-		_engine.pitch_scale = 0.7 + speed / cruise * 0.5
+		_engine.pitch_scale = 0.7 + speed / maxf(cruise, 1.0) * 0.5
+
+
+## Free road left on the route: the length of the path ahead.
+func path_left() -> float:
+	var total := 0.0
+	var from := position
+	for p in path:
+		total += from.distance_to(p)
+		from = p
+	return total
+
+
+## The fastest speed that still lets the car slow down in time for the bends and stop lines ahead,
+## reserving junctions as it comes close to them.
+func _plan_speed(owners: Dictionary) -> float:
+	var want := INF
+	var d := 0.0
+	var from := position
+	for i in path.size():
+		d += Vector2(path[i].x - from.x, path[i].z - from.z).length()
+		from = path[i]
+		if d > LOOKAHEAD:
+			break
+		want = minf(want, sqrt(limits[i] * limits[i] + 2.0 * EASE * d))
+		var m := marks[i]
+		if m > 0:
+			var j := m - 1
+			var owner: Variant = owners.get(j)
+			if owner != null and owner != self:
+				return minf(want, sqrt(2.0 * EASE * maxf(0.0, d - half_length - 0.8)))  # nose at the line
+			if d < 14.0 and holds != j:
+				owners[j] = self
+				holds = j
+	return want
+
+
+func _advance(step: float, owners: Dictionary) -> void:
+	while step > 0.0 and path.size() > 0:
+		var to := path[0] - position
+		to.y = 0.0
+		var l := to.length()
+		if l > 0.001:
+			heading = to / l
+		if l <= step:
+			position = Vector3(path[0].x, position.y, path[0].z)
+			step -= l
+			if marks[0] < 0 and holds == -marks[0] - 1:
+				owners.erase(holds)
+				holds = -1
+			path.pop_front()
+			limits.pop_front()
+			marks.pop_front()
+		else:
+			position += to / l * step
+			step = 0.0
+
+
+## Gives up a reserved junction (when the car is removed).
+func release(owners: Dictionary) -> void:
+	if holds >= 0 and owners.get(holds) == self:
+		owners.erase(holds)
+	holds = -1
 
 
 func _honk() -> void:

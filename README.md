@@ -1,8 +1,9 @@
 # Links, rechts, links!
 
-A funny traffic-safety game for children, made in Godot 4.6. You are a child in a small toy city
-and want to cross the street to the candy shop. At the curb you have to look left, right and left
-again. Step onto the road without looking and something absurd appears out of thin air on the side
+A funny traffic-safety game for children, made in Godot 4.6. You are a child in a small German
+town and run errands: rolls from the bakery, the playground, sweets from the candy shop on the
+square, and home again. At every kerb of the quiet side streets you have to look left, right and
+left again. The big Hauptstraße you never cross on foot: there is a footbridge. Step onto the road without looking and something absurd appears out of thin air on the side
 you did not check (a garbage truck, the fire brigade, an elephant ...) and knocks you over. The
 camera pulls out of your eyes into a view from above, an arrow marks the side you missed, and a
 banner says what went wrong.
@@ -22,13 +23,17 @@ banner says what went wrong.
 | Fullscreen | F11 | |
 
 Game arguments (after `--`): `--mute`, `--traffic=0`, `--punish=<id>` to always get one punisher
-(`muellauto`, `feuerwehr`, `paketauto`, `elefant`, `traktor`, `rennauto`, `krankenwagen`),
-`--demo=careless|careful|glance` to let the autopilot walk.
+(`muellauto`, `feuerwehr`, `paketauto`, `elefant`, `traktor`, `rennauto`, `krankenwagen`; on the
+Hauptstraße `herde`, `konvoi`, `blaulicht`), `--mission=1..4` to start at an errand,
+`--place=x,z,yawdeg` to start somewhere else, `--go` to skip the errand card,
+`--demo=careless|careful|glance|straight` to let the autopilot walk.
 
 ## Develop
 
     tools/run_tests.sh                                   # GUT tests, headless
     tools/screenshot.sh shots/a.png 3,6 -- --demo=careless --punish=elefant
 
-Screenshots render offscreen on the GPU with the sound off. See [CLAUDE.md](CLAUDE.md) for the
+Screenshots render offscreen on the GPU with the sound off and print fps and frame times. The town
+alone, from any camera: `SCENE=res://tools/town_view.tscn tools/screenshot.sh shots/t.png 5 --
+--cam=x,y,z,yawdeg,pitchdeg`. See [CLAUDE.md](CLAUDE.md) for the
 layout of the code and [docs/design.md](docs/design.md) for the game design.

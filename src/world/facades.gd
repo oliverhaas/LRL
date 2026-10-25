@@ -22,6 +22,10 @@ static func paint(n: Node3D, seed: int, grey_walls := false) -> void:
 	rng.seed = seed
 	var wall: Color = WALLS[rng.randi() % WALLS.size()]
 	var roof: Color = ROOFS[rng.randi() % ROOFS.size()]
+	paint_with(n, wall, roof, grey_walls)
+
+
+static func paint_with(n: Node3D, wall: Color, roof: Color, grey_walls := false) -> void:
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		var src := mi.mesh.surface_get_material(0) as BaseMaterial3D

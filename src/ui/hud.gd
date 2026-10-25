@@ -12,6 +12,13 @@ const WORDS := ["RUMMS!", "PLATT!", "BONK!", "AUTSCH!", "KAWUMM!"]
 
 var _root: Control
 var _goal: PanelContainer
+var _goal_title: Label
+var _goal_text: Label
+var _compass: Control
+var _compass_arrow: Polygon2D
+var _compass_dist: Label
+var _warning: PanelContainer
+var _warning_label: Label
 var _curb: PanelContainer
 var _chips: Array[Label] = []
 var _chip_boxes: Array[PanelContainer] = []
@@ -43,7 +50,9 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	_build_goal()
+	_build_compass()
 	_build_curb()
+	_build_warning()
 	_build_hint()
 	_build_dot()
 	_build_bam()
@@ -60,8 +69,32 @@ func _process(dt: float) -> void:
 func show_play(on: bool) -> void:
 	_goal.visible = on
 	_dot.visible = on
+	_compass.visible = on
 	if not on:
 		_curb.visible = false
+		_warning.visible = false
+
+
+## The errand in the top left corner: what to do, and where to go now.
+func set_goal(title: String, text: String) -> void:
+	_goal_title.text = title.to_upper()
+	_goal_text.text = text
+
+
+## angle: where the goal is, seen from the view direction (0 ahead, positive to the left).
+func show_compass(angle: float, dist: float) -> void:
+	_compass_arrow.rotation = -angle
+	_compass_dist.text = "%d m" % int(round(dist))
+
+
+## A red warning at the bottom (on the Hauptstraße kerb), or "" to hide it.
+func warn(text: String) -> void:
+	_warning.visible = text != ""
+	if text != "":
+		_warning_label.text = text
+		var s := 1.0 + 0.04 * sin(_pulse * 8.0)
+		_warning.pivot_offset = _warning.size / 2
+		_warning.scale = Vector2(s, s)
 
 
 ## at_curb: standing at the kerb. step: 0-3 of left-right-left. turned: "left", "right" or "".
@@ -176,10 +209,53 @@ func _build_goal() -> void:
 	_goal.position = Vector2(24, 20)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", -2)
-	v.add_child(_label("ZIEL", 18, PINK))
-	v.add_child(_label("Der Bonbon-Laden gegenüber", 26))
+	_goal_title = _label("ZIEL", 18, PINK)
+	v.add_child(_goal_title)
+	_goal_text = _label("", 26)
+	v.add_child(_goal_text)
 	_goal.add_child(v)
 	_root.add_child(_goal)
+
+
+func _build_compass() -> void:
+	_compass = Control.new()
+	_compass.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_compass.position.y = 64
+	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var disc := Polygon2D.new()
+	var ring := PackedVector2Array()
+	for i in 32:
+		ring.append(Vector2.from_angle(TAU * i / 32.0) * 34.0)
+	disc.polygon = ring
+	disc.color = Color(PAPER, 0.85)
+	_compass.add_child(disc)
+	_compass_arrow = Polygon2D.new()
+	_compass_arrow.polygon = PackedVector2Array([Vector2(0, -28), Vector2(18, 8), Vector2(6, 4), Vector2(6, 22),
+		Vector2(-6, 22), Vector2(-6, 4), Vector2(-18, 8)])
+	_compass_arrow.color = PINK
+	_compass.add_child(_compass_arrow)
+	_compass_dist = _label("", 22, Color.WHITE)
+	_compass_dist.add_theme_color_override("font_outline_color", INK)
+	_compass_dist.add_theme_constant_override("outline_size", 8)
+	_compass_dist.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_compass_dist.position = Vector2(-60, 36)
+	_compass_dist.size = Vector2(120, 30)
+	_compass.add_child(_compass_dist)
+	_root.add_child(_compass)
+
+
+func _build_warning() -> void:
+	_warning = PanelContainer.new()
+	_warning.add_theme_stylebox_override("panel", _panel_style(Color(0.95, 0.22, 0.2), INK, 20, 4))
+	_warning.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_warning.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_warning.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_warning.position.y -= 30
+	_warning_label = _label("", 30, Color.WHITE)
+	_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_warning.add_child(_warning_label)
+	_warning.visible = false
+	_root.add_child(_warning)
 
 
 func _build_curb() -> void:

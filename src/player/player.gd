@@ -1,7 +1,7 @@
 class_name Player
 extends Node3D
-## First-person walker, child height. Moves on the street surface without physics: the street gives
-## the ground height, the walkable area and the round obstacles.
+## First-person walker, child height. Moves on the ground without physics: the town map gives the
+## ground height and where a walker may go, and carries it up the footbridge stairs.
 ## yaw 0 looks north (-Z); positive yaw turns left.
 
 signal stepped
@@ -17,7 +17,8 @@ const KEY_TURN := 2.2
 var yaw := 0.0
 var pitch := 0.0
 var controls := true
-var obstacles: Array[Vector3] = []
+var map: TownMap
+var on_bridge := false
 var camera: Camera3D
 ## Autopilot input for demos and tests: move vector in local space (x right, y forward) and a yaw
 ## to turn to. Both are ignored when null.
@@ -42,7 +43,8 @@ func _ready() -> void:
 
 func place(pos: Vector3, facing_yaw: float) -> void:
 	position = pos
-	position.y = Street.ground_height(pos)
+	on_bridge = false
+	position.y = map.walk_height(pos, false)
 	yaw = facing_yaw
 	pitch = 0.0
 	_look_target = null
@@ -97,10 +99,10 @@ func tick(dt: float) -> void:
 	if dir.length() > 0.001:
 		dir = dir.normalized()
 	_speed = move_toward(_speed, target_speed, dt * 14.0)
-	var p := position + dir * _speed * dt
-	p = _push_out(p)
-	p = Street.clamp_walkable(p, RADIUS)
-	p.y = lerpf(position.y, Street.ground_height(p), 1.0 - exp(-dt * 18.0))
+	var walked: Array = map.walk(position + dir * _speed * dt, RADIUS, on_bridge)
+	var p: Vector3 = walked[0]
+	on_bridge = walked[1]
+	p.y = lerpf(position.y, map.walk_height(p, on_bridge), 1.0 - exp(-dt * 18.0))
 	position = p
 	_apply_view(dt)
 
@@ -108,17 +110,6 @@ func tick(dt: float) -> void:
 static func move_toward_angle(from: float, to: float, delta: float) -> float:
 	var diff := wrapf(to - from, -PI, PI)
 	return from + clampf(diff, -delta, delta)
-
-
-func _push_out(p: Vector3) -> Vector3:
-	for o in obstacles:
-		var d := Vector2(p.x - o.x, p.z - o.y)
-		var min_d := o.z + RADIUS
-		if d.length() < min_d and d.length() > 0.0001:
-			d = d.normalized() * min_d
-			p.x = o.x + d.x
-			p.z = o.y + d.y
-	return p
 
 
 func _apply_view(dt: float) -> void:

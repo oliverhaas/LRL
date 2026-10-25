@@ -1,7 +1,25 @@
 class_name Autopilot
 extends RefCounted
 ## Scripted walking for demos, screenshots and tests. Each step sets a move and/or a yaw and lasts for
-## some seconds, until the player passes a z line, or until a point is reached.
+## some seconds, or walks to a point.
+
+const Y := TownMap.SIDEWALK_Y
+## How far the head turns for a look: well past LookCheck.TURN_DEG, and short of 90 degrees so the
+## swing from one side to the other always passes the front, never the back.
+const LOOK := 1.4
+## The way through each errand: points to walk to, and kerbs where to look (the yaw that faces
+## straight across the street).
+const ROUTES := [
+	[{"to": Vector3(-3.6, Y, 42.0)}, {"look": -PI / 2}, {"to": Vector3(4.9, Y, 42.0)}],
+	[{"to": Vector3(4.3, Y, 22.5)}, {"to": Vector3(4.3, Y, 20.3)}, {"to": Vector3(8.0, Y, 19.6)}, {"look": 0.0},
+		{"to": Vector3(8.0, Y, 12.0)}, {"to": Vector3(30.0, Y, 11.4)}],
+	[{"to": Vector3(4.3, Y, 11.8)}, {"to": Vector3(4.3, Y, -30.5)}, {"to": Vector3(20.0, Y, -32.5)}, {"look": 0.0},
+		{"to": Vector3(20.0, Y, -40.5)}, {"to": Vector3(20.0, Y, -82.5)}, {"to": Vector3(-6.0, Y, -89.0)}],
+	[{"to": Vector3(20.0, Y, -82.5)}, {"to": Vector3(20.0, Y, -39.6)}, {"look": PI}, {"to": Vector3(20.0, Y, -31.8)},
+		{"to": Vector3(4.3, Y, -31.5)}, {"to": Vector3(3.6, Y, -20.0)}, {"look": PI / 2}, {"to": Vector3(-4.2, Y, -20.0)},
+		{"to": Vector3(-4.3, Y, 11.0)}, {"to": Vector3(-8.0, Y, 12.4)}, {"look": PI}, {"to": Vector3(-8.0, Y, 20.2)},
+		{"to": Vector3(-4.4, Y, 20.5)}, {"to": Vector3(-4.9, Y, 41.6)}],
+]
 
 var steps: Array = []
 var _i := 0
@@ -34,34 +52,41 @@ func tick(player: Player, dt: float) -> void:
 		player.auto_yaw = s.get("yaw", null)
 	if s.has("sec"):
 		finished = finished or _t >= s.sec
-	if s.has("until_z"):
-		finished = finished or player.position.z <= s.until_z
 	if finished:
 		_i += 1
 		_t = 0.0
 
 
-## Walks straight into the road without looking.
-static func careless() -> Autopilot:
-	return Autopilot.new([{"move": Vector2(0, 1), "sec": 30.0}])
+## The autopilot for --demo=<kind> on errand i, or null:
+## careful walks the route and looks left, right, left at every kerb; careless walks it without
+## looking; glance walks to the first kerb and looks left only; straight just walks ahead.
+static func demo(kind: String, i: int) -> Autopilot:
+	if kind == "straight":
+		return Autopilot.new([{"move": Vector2(0, 1), "sec": 60.0}])
+	if kind not in ["careful", "careless", "glance"]:
+		return null
+	var out := []
+	for node in ROUTES[i]:
+		if not node.has("look"):
+			out.append(node)
+			continue
+		var across: float = node.look
+		if kind == "glance":
+			out.append({"yaw": across + LOOK, "sec": 60.0})
+			break
+		if kind == "careful":
+			out.append_array(look_steps(across))
+	out.append({"sec": 60.0})
+	return Autopilot.new(out)
 
 
-## Walks to the curb, looks left, right, left, then crosses to the shop door.
-static func careful() -> Autopilot:
-	return Autopilot.new([
-		{"move": Vector2(0, 1), "until_z": Street.CURB + 0.7},
-		{"yaw": PI / 2, "sec": 1.0},
-		{"yaw": -PI / 2, "sec": 1.3},
-		{"yaw": PI / 2, "sec": 1.3},
-		{"yaw": 0.0, "sec": 0.5},
-		{"to": Street.SHOP_DOOR + Vector3(0, 0, 0.3)},
-		{"sec": 30.0},
-	])
-
-
-## Walks to the curb and looks left, then waits (for screenshots of the curb chips).
-static func glance() -> Autopilot:
-	return Autopilot.new([
-		{"move": Vector2(0, 1), "until_z": Street.CURB + 0.7},
-		{"yaw": PI / 2, "sec": 30.0},
-	])
+## Face the street, look left, right, left and back to straight across, for a kerb where `across`
+## faces the street.
+static func look_steps(across: float) -> Array:
+	return [
+		{"yaw": across, "sec": 0.7},
+		{"yaw": across + LOOK, "sec": 0.9},
+		{"yaw": across - LOOK, "sec": 1.4},
+		{"yaw": across + LOOK, "sec": 1.4},
+		{"yaw": across, "sec": 0.5},
+	]

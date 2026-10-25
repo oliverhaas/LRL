@@ -1,21 +1,30 @@
 class_name Traffic
 extends Node3D
-## Two lanes of right-hand traffic on the main street: eastbound on the south lane (it passes the start
-## side first, so it comes from the player's left), westbound on the north lane. Cars come in small
-## groups with gaps between them, so there is always a moment to cross.
+## Right-hand traffic. A few cars potter through the quiet streets at 30, turning at the junctions
+## and taking turns to cross them; on the Hauptstraße four lanes of cars and lorries rush past at 50.
 
-const SPAWN_X := 150.0
-const SPEED_MIN := 9.5
-const SPEED_MAX := 12.5
+const RESIDENTIAL_CARS := 6
+const RESIDENTIAL_SPEED := 8.3  ## 30 km/h
+const TURN_SPEED := 4.5
+const MAIN_SPEED := [14.5, 12.5]  ## inner and outer lane
+const TRUCK_SHARE := 0.3
 
+var map: TownMap
 var enabled := true
 ## Everyone brakes to a stop and no new cars come (while something is knocking the player over).
 var halted := false
 var cars: Array[Car] = []
 var rng := RandomNumberGenerator.new()
+## Junction index -> the car that has reserved it.
+var owners := {}
 
-var _timers := {1.0: 0.0, -1.0: 0.0}
+var _main_timers := {}
+var _spawn_timer := 0.0
 var _engine_stream: AudioStreamWAV
+
+
+func _init(town_map: TownMap) -> void:
+	map = town_map
 
 
 func _ready() -> void:
@@ -23,62 +32,67 @@ func _ready() -> void:
 	_engine_stream = preload("res://assets/sfx/engine_loop.wav").duplicate()
 	_engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	_engine_stream.loop_end = int(_engine_stream.get_length() * _engine_stream.mix_rate)
+	for d in [1, -1]:
+		for lane in [0, 1]:
+			_main_timers[Vector2i(d, lane)] = rng.randf_range(0.0, 3.0)
 
 
-## Puts cars along both lanes so the street is busy from the first frame.
-func prefill() -> void:
+## Fills the streets so the town is busy from the first frame. Side-street cars start well away
+## from `keep_clear` (the player).
+func prefill(keep_clear: Vector3) -> void:
 	if not enabled:
 		return
-	for d in [1.0, -1.0]:
-		var x := -SPAWN_X
-		while x < SPAWN_X:
-			x += rng.randf_range(25.0, 60.0)
-			if absf(x) > 20.0:
-				spawn(d, x * d)
-
-
-func spawn(direction: float, x: float) -> Car:
-	var car := Car.new()
-	add_child(car)
-	var model: String = Car.MODELS[rng.randi() % Car.MODELS.size()]
-	car.setup(model, Street.LANE_Z * direction, direction, x, rng.randf_range(SPEED_MIN, SPEED_MAX))
-	car.add_engine_sound(_engine_stream)
-	cars.append(car)
-	return car
+	var main := map.main_road
+	for key in _main_timers:
+		var s := main.from + rng.randf_range(0.0, 30.0)
+		while s < main.to - 20.0:
+			_spawn_main(key.x, key.y, s if key.x > 0 else main.to - (s - main.from))
+			s += rng.randf_range(28.0, 70.0)
+	var tries := 0
+	while _residential_count() < RESIDENTIAL_CARS and tries < 200:
+		tries += 1
+		var r: Road = map.roads[rng.randi() % map.roads.size()]
+		if r.is_main():
+			continue
+		var d := 1 if rng.randf() < 0.5 else -1
+		var s := rng.randf_range(maxf(r.from, -110.0) + 6.0, minf(r.to, 110.0) - 6.0)
+		var p := r.point(s, r.lane_offset(d), TownMap.ROAD_Y)
+		if p.distance_to(keep_clear) < 35.0 or _near_junction(p, 9.0) or _near_car(p, 14.0):
+			continue
+		_spawn_residential(r, d, s)
 
 
 func clear() -> void:
 	for c in cars:
+		c.release(owners)
 		c.queue_free()
 	cars.clear()
+	owners.clear()
 
 
-## Makes way for a knock-over at p: cars in p's lane within reach vanish in a puff, the rest stop.
+## Makes way for a knock-over at p: cars within reach vanish in a puff, the rest stop.
 func make_way(p: Vector3, reach := 28.0) -> void:
 	halted = true
 	for c in cars.duplicate():
-		if c.in_my_lane(p, 1.6) and absf(c.position.x - p.x) < reach:
+		if Vector2(c.position.x - p.x, c.position.z - p.z).length() < reach:
 			var puff := preload("res://src/game/puff.gd").new()
 			add_child(puff)
 			puff.global_position = c.position + Vector3(0, 1.2, 0)
-			cars.erase(c)
-			c.queue_free()
+			_remove(c)
 
 
 func tick(dt: float, walker: Variant) -> void:
 	if enabled and not halted:
-		for d in [1.0, -1.0]:
-			_timers[d] -= dt
-			if _timers[d] <= 0.0:
-				_timers[d] = _next_gap()
-				spawn(d, -SPAWN_X * d)
+		_spawn_more(dt)
+	var on_road: Variant = walker if walker != null and map.road_at(walker) != null else null
 	for c in cars:
 		c.halted = halted
-		c.tick(dt, _leader_gap(c), walker)
+		c.tick(dt, _leader_gap(c), on_road, owners)
 	for c in cars.duplicate():
-		if c.position.x * c.dir > SPAWN_X + 5.0:
-			cars.erase(c)
-			c.queue_free()
+		if c.path.is_empty() and c.leaving:
+			_remove(c)
+		elif not c.leaving and c.path_left() < Car.LOOKAHEAD + 10.0:
+			_extend(c)
 
 
 ## The car whose body overlaps the walker, or null.
@@ -89,18 +103,140 @@ func car_hitting(p: Vector3, radius: float) -> Car:
 	return null
 
 
-func _next_gap() -> float:
-	if rng.randf() < 0.45:
-		return rng.randf_range(1.6, 2.6)  # a car following close behind
-	return rng.randf_range(4.0, 9.0)
+func _spawn_more(dt: float) -> void:
+	var main := map.main_road
+	for key in _main_timers:
+		_main_timers[key] -= dt
+		if _main_timers[key] <= 0.0:
+			_main_timers[key] = rng.randf_range(1.4, 2.4) if rng.randf() < 0.4 else rng.randf_range(3.0, 7.0)
+			_spawn_main(key.x, key.y, main.from if key.x > 0 else main.to)
+	_spawn_timer -= dt
+	if _spawn_timer <= 0.0 and _residential_count() < RESIDENTIAL_CARS:
+		_spawn_timer = rng.randf_range(2.0, 6.0)
+		var entries := map.entries()
+		var e: Dictionary = entries[rng.randi() % entries.size()]
+		var r: Road = e.road
+		if not _near_car(r.point(e.s, r.lane_offset(e.dir)), 14.0):
+			_spawn_residential(r, e.dir, e.s)
 
 
+func _spawn_main(d: int, lane: int, s: float) -> void:
+	var main := map.main_road
+	var truck := lane == 1 and rng.randf() < TRUCK_SHARE
+	var model: String = Car.TRUCKS[rng.randi() % Car.TRUCKS.size()] if truck else Car.MODELS[rng.randi() % Car.MODELS.size()]
+	var off := main.lane_offset(d, lane)
+	var p := main.point(s, off, TownMap.ROAD_Y)
+	if _near_car(p, 10.0):
+		return
+	var c := _make_car(model, p, main.axis() * d, MAIN_SPEED[lane] + rng.randf_range(-1.0, 1.5), 1.6 if truck else Car.SCALE)
+	c.add_point(main.point(main.to if d > 0 else main.from, off, TownMap.ROAD_Y), c.cruise)
+	c.leaving = true
+
+
+func _spawn_residential(r: Road, d: int, s: float) -> void:
+	var model: String = Car.MODELS[rng.randi() % Car.MODELS.size()]
+	var p := r.point(s, r.lane_offset(d), TownMap.ROAD_Y)
+	var c := _make_car(model, p, r.axis() * d, RESIDENTIAL_SPEED + rng.randf_range(-0.8, 0.6))
+	c.plan_road = r
+	c.plan_dir = d
+	c.plan_s = s
+	_extend(c)
+
+
+func _make_car(model: String, p: Vector3, facing: Vector3, cruise: float, scale_by := Car.SCALE) -> Car:
+	var c := Car.new()
+	add_child(c)
+	c.setup(model, p, facing, cruise, scale_by)
+	c.add_engine_sound(_engine_stream)
+	cars.append(c)
+	return c
+
+
+func _remove(c: Car) -> void:
+	c.release(owners)
+	cars.erase(c)
+	c.queue_free()
+
+
+func _residential_count() -> int:
+	var n := 0
+	for c in cars:
+		if c.plan_road != null:
+			n += 1
+	return n
+
+
+## Plans the car's route on to the next junction and through it: straight on or round a corner,
+## whichever ways the streets go; or out of the map when no junction is left.
+func _extend(c: Car) -> void:
+	var r := c.plan_road
+	var d := c.plan_dir
+	var lane := r.lane_offset(d)
+	var next := {}
+	for x in map.crossings(r):
+		if (x.s - c.plan_s) * d > 0.5 and (next.is_empty() or (x.s - c.plan_s) * d < (next.s - c.plan_s) * d):
+			next = x
+	if next.is_empty():
+		c.add_point(r.point(r.to if d > 0 else r.from, lane, TownMap.ROAD_Y), c.cruise)
+		c.leaving = true
+		return
+	var other: Road = next.other
+	var j: int = next.junction
+	var half: float = other.width * 0.5
+	var options := []
+	var beyond: float = next.s + d * (half + 2.0)
+	if beyond > r.from and beyond < r.to:
+		options.append_array([0, 0])  # straight on, twice as likely
+	for od in [1, -1]:
+		var exit_s: float = r.centre + od * (r.width * 0.5 + 2.0)
+		if exit_s > other.from and exit_s < other.to:
+			options.append(od)
+	if options.is_empty():
+		c.leaving = true
+		return
+	var pick: int = options[rng.randi() % options.size()]
+	var entry := r.point(next.s - d * half, lane, TownMap.ROAD_Y)
+	if pick == 0:
+		c.add_point(entry, c.cruise, j + 1)
+		c.plan_s = next.s + d * half
+		c.add_point(r.point(c.plan_s, lane, TownMap.ROAD_Y), c.cruise, -(j + 1))
+		return
+	c.add_point(entry, TURN_SPEED, j + 1)
+	var exit_s: float = r.centre + pick * r.width * 0.5
+	var exit := other.point(exit_s, other.lane_offset(pick), TownMap.ROAD_Y)
+	var corner := Vector3(exit.x, TownMap.ROAD_Y, entry.z) if r.along_x else Vector3(entry.x, TownMap.ROAD_Y, exit.z)
+	for i in range(1, 8):
+		var t := i / 8.0
+		c.add_point(entry.lerp(corner, t).lerp(corner.lerp(exit, t), t), TURN_SPEED)
+	c.add_point(exit, TURN_SPEED, -(j + 1))
+	c.plan_road = other
+	c.plan_dir = pick
+	c.plan_s = exit_s
+
+
+## Free road between c and the nearest car ahead of it in its lane, or INF.
 func _leader_gap(c: Car) -> float:
 	var best := INF
 	for o in cars:
-		if o == c or o.dir != c.dir:
+		if o == c:
 			continue
-		var gap := (o.position.x - c.position.x) * c.dir - o.half_length - c.half_length
-		if gap >= -0.5 and gap < best:
-			best = gap
+		var l := c.local(o.position)
+		if l.x <= 0.0 or l.x > 40.0 or absf(l.y) > 1.5:
+			continue
+		var gap := l.x - c.half_length - o.half_length
+		best = minf(best, gap)
 	return best
+
+
+func _near_junction(p: Vector3, margin: float) -> bool:
+	for j in map.junctions:
+		if (j.box as Rect2).grow(margin).has_point(Vector2(p.x, p.z)):
+			return true
+	return false
+
+
+func _near_car(p: Vector3, dist: float) -> bool:
+	for c in cars:
+		if Vector2(c.position.x - p.x, c.position.z - p.z).length() < dist:
+			return true
+	return false

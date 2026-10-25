@@ -2,7 +2,7 @@ class_name Knockout
 extends Node3D
 ## After a hit: the player's body flies off in a cartoon arc and bounces, while the camera pulls out
 ## of the eyes into a wide shot that shows the whole street. A big arrow marks the side the player
-## did not look at.
+## did not look at (or, on the Hauptstraße, says never to go there).
 
 signal landed
 
@@ -12,6 +12,7 @@ const HOLD_SEC := 0.3  ## first person, right at the impact
 const PULL_SEC := 1.3
 const ROOM := 0.2  ## once the body rests, lift the scene by this share of half the frame for the banner
 
+var map: TownMap
 var body: Node3D
 var cam: Camera3D
 var marker: Node3D
@@ -30,9 +31,11 @@ var _anim: AnimationPlayer
 var _stars: Node3D
 
 
-## push_dir: where the vehicle was heading. came_from: unit vector toward where it came from, and the
-## word for that side ("links"/"rechts"), or Vector3.ZERO and "" for no arrow.
-func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vector3, side_word: String) -> void:
+## push_dir: where the vehicle was heading. came_from: unit vector toward where it came from, or
+## Vector3.ZERO for no arrow. words: the arrow's big and small labels. road and across: the street it
+## happened on and the way the player was crossing it, for framing the wide shot; big frames more.
+func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vector3, words: Array,
+		road: Road, across: Vector3, big := false) -> void:
 	clear()
 	_impact = player.position
 	body = load("res://assets/kenney/characters/character-female-d.glb").instantiate()
@@ -62,17 +65,17 @@ func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vect
 	cam.current = true
 	var anchor := _impact
 	if came_from != Vector3.ZERO:
-		marker = _make_marker(side_word)
+		marker = _make_marker(words)
 		add_child(marker)
 		marker.global_position = Vector3(_impact.x, 3.4, _impact.z) + came_from * 5.5
 		marker.rotation.y = atan2(-came_from.x, -came_from.z)
 		anchor = marker.global_position + came_from * 3.5  # the arrow tip and a bit of its label
-	# the wide shot looks steeply down from above the far lane (clear of lamps and trees) and frames
-	# everything from the arrow to where the body lands: the arrow, what hit you, you
+	# the wide shot looks steeply down from above the far side of the street (clear of lamps and
+	# trees) and frames everything from the arrow to where the body lands: the arrow, what hit you, you
 	var landing := _impact + push_dir * Vector2(_vel.x, _vel.z).length() * 1.15
-	var home_side := signf(player.position.z) if absf(player.position.z) > 0.5 else 1.0
-	_center = Vector3((anchor.x + landing.x) * 0.5, 0.6, _impact.z)
-	_wide_pos = Vector3(_center.x, 17.0, -home_side * 2.5)
+	var s := road.along((anchor + landing) * 0.5)
+	_center = road.point(s, road.offset(_impact), 0.6)
+	_wide_pos = road.point(s, 0.0, 24.0 if big else 17.0) + across * road.width * (0.3 if big else 0.42)
 
 
 func clear() -> void:
@@ -93,7 +96,7 @@ func tick(dt: float) -> void:
 		_vel.y -= GRAVITY * dt
 		body.global_position += _vel * dt
 		body.global_rotate(_spin_axis, _spin * dt)
-		var ground := Street.ground_height(body.global_position)
+		var ground := map.ground_height(body.global_position)
 		if body.global_position.y <= ground and _vel.y < 0.0:
 			body.global_position.y = ground
 			if absf(_vel.y) < 4.0:
@@ -141,7 +144,7 @@ func _update_camera(dt: float) -> void:
 	cam.global_basis = _from.basis.slerp(look.basis, k) if k < 1.0 else look.basis
 
 
-func _make_marker(side_word: String) -> Node3D:
+func _make_marker(words: Array) -> Node3D:
 	var root := Node3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1.0, 0.25, 0.2)
@@ -164,7 +167,7 @@ func _make_marker(side_word: String) -> Node3D:
 	head.position = Vector3(0, 0, -1.3)
 	root.add_child(head)
 	var label := Label3D.new()
-	label.text = side_word.to_upper() + "!"
+	label.text = words[0]
 	label.font = preload("res://src/ui/fonts.gd").bold()
 	label.font_size = 150
 	label.pixel_size = 0.012
@@ -176,7 +179,7 @@ func _make_marker(side_word: String) -> Node3D:
 	label.position = Vector3(0, 2.6, 0.5)
 	root.add_child(label)
 	var small := Label3D.new()
-	small.text = "Hier hast du nicht geguckt"
+	small.text = words[1]
 	small.font = preload("res://src/ui/fonts.gd").bold()
 	small.font_size = 60
 	small.pixel_size = 0.01

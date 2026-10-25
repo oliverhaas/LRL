@@ -1,6 +1,6 @@
 extends GutTest
 ## The whole game driven by the autopilot, without traffic: careless gets knocked over and taught,
-## careful gets to the candy shop.
+## careful runs every errand, the Hauptstraße always ends badly and the bridge is the way over.
 
 const MainScene := preload("res://src/main.tscn")
 const MainScript := preload("res://src/main.gd")
@@ -32,32 +32,114 @@ func _run_until(state: int, sec: float) -> bool:
 	return false
 
 
+func _place(x: float, z: float, yaw: float) -> void:
+	game._respawn(Vector3(x, 0, z), yaw)
+	game._go()
+
+
 func test_walking_straight_over_gets_you_knocked_over_and_taught() -> void:
-	game.autopilot = Autopilot.careless()
-	assert_true(_run_until(MainScript.State.DOOM, 5.0), "doom when stepping onto the road")
+	game.autopilot = Autopilot.demo("careless", 0)
+	assert_true(_run_until(MainScript.State.DOOM, 8.0), "doom when stepping onto the road")
+	assert_eq(game._cause.side, "left")
+	assert_lt(game.punisher.vehicle.position.z, game.player.position.z, "left of east is north")
 	assert_true(_run_until(MainScript.State.FLYING, 5.0), "the punisher hits")
 	assert_true(_run_until(MainScript.State.LESSON, 10.0), "the lesson comes up")
 	assert_true(game.hud.card_visible())
 	assert_eq(game.knocks, 1)
-	assert_eq(game._cause.side, "left")
 	game.confirm()
 	assert_eq(game.state, MainScript.State.PLAY)
 	assert_false(game.hud.card_visible())
+	var p: Vector3 = game.player.position
+	assert_almost_eq(p.x, -3.6, 0.4, "back at the kerb it went wrong at")
+	assert_almost_eq(p.z, 42.0, 0.5)
 
 
-func test_left_right_left_gets_you_to_the_candy_shop() -> void:
-	game.autopilot = Autopilot.careful()
-	assert_true(_run_until(MainScript.State.WIN, 30.0), "reaches the shop door")
+func test_left_right_left_gets_you_to_the_bakery() -> void:
+	game.autopilot = Autopilot.demo("careful", 0)
+	assert_true(_run_until(MainScript.State.PLAY, 3.0))
+	assert_true(_run_until(MainScript.State.BRIEF, 30.0), "reaches the bakery door")
+	assert_eq(game.mission, 1, "on to the playground")
 	assert_eq(game.knocks, 0)
 
 
 func test_looking_left_only_brings_it_from_the_right() -> void:
 	game.autopilot = Autopilot.new([
-		{"move": Vector2(0, 1), "until_z": Street.CURB + 0.7},
-		{"yaw": PI / 2, "sec": 1.0},
-		{"yaw": 0.0, "sec": 0.6},
+		{"to": Vector3(-3.6, TownMap.SIDEWALK_Y, 42.0)},
+		{"yaw": 0.0, "sec": 1.0},
+		{"yaw": -PI / 2, "sec": 0.6},
 		{"move": Vector2(0, 1), "sec": 10.0},
 	])
-	assert_true(_run_until(MainScript.State.DOOM, 10.0))
+	assert_true(_run_until(MainScript.State.DOOM, 12.0))
 	assert_eq(game._cause.side, "right")
-	assert_gt(game.punisher.vehicle.position.x, game.player.position.x, "it appears to the east")
+	assert_gt(game.punisher.vehicle.position.z, game.player.position.z, "right of east is south")
+
+
+func test_the_whole_day_careful_without_a_scratch() -> void:
+	for i in game.missions.size():
+		game.autopilot = Autopilot.demo("careful", i)
+		var last: bool = i + 1 == game.missions.size()
+		assert_true(_run_until(MainScript.State.PLAY, 3.0), "errand %d starts" % (i + 1))
+		assert_true(_run_until(MainScript.State.WIN if last else MainScript.State.BRIEF, 150.0), "errand %d done" % (i + 1))
+		assert_eq(game.knocks, 0, "no knocks on errand %d" % (i + 1))
+		if game.knocks > 0:
+			return
+	assert_eq(game.state, MainScript.State.WIN)
+	game.confirm()
+	assert_eq(game.mission, 0, "and the day starts over")
+
+
+func test_careless_on_the_side_street_too() -> void:
+	game.start_mission(1)
+	game.autopilot = Autopilot.demo("careless", 1)
+	assert_true(_run_until(MainScript.State.DOOM, 40.0))
+	assert_eq(game._cause.road.name, "Ahornweg")
+
+
+func test_the_hauptstrasse_always_ends_badly() -> void:
+	_place(0.0, -50.0, 0.0)
+	game.autopilot = Autopilot.demo("straight", 0)
+	assert_true(_run_until(MainScript.State.DOOM, 10.0))
+	assert_eq(game._cause.kind, "main")
+	assert_gt(game.punisher.vehicle.get_child_count(), 4, "a whole crowd comes")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+	game.confirm()
+	assert_gt(game.player.position.z, -55.0, "back on the grass, south of the road")
+
+
+func test_looking_does_not_help_on_the_hauptstrasse() -> void:
+	_place(0.0, -54.0, 0.0)
+	game.look._step = 3
+	game.look._last_time = game.look._clock
+	game.autopilot = Autopilot.demo("straight", 0)
+	assert_true(_run_until(MainScript.State.DOOM, 5.0))
+	assert_eq(game._cause.kind, "main")
+
+
+func test_the_bridge_takes_you_over() -> void:
+	_place(20.0, -41.0, 0.0)
+	game.autopilot = Autopilot.demo("straight", 0)
+	var top := 0.0
+	var t := 0.0
+	while t < 20.0 and game.player.position.z > -84.0:
+		game.tick(DT)
+		t += DT
+		top = maxf(top, game.player.position.y)
+		if game.player.on_bridge and game._curb_road != null:
+			fail_test("a kerb up on the bridge: %s" % game._curb_road.name)
+			return
+		assert_eq(game.state, MainScript.State.PLAY)
+		if game.state != MainScript.State.PLAY:
+			return
+	assert_lt(game.player.position.z, -83.0, "down on the square")
+	assert_gt(top, TownMap.FootBridge.DECK - 0.1, "up on the deck")
+	assert_false(game.player.on_bridge)
+
+
+func test_the_stairs_only_take_you_up_from_the_foot() -> void:
+	_place(16.0, -48.0, -PI / 2)
+	game.autopilot = Autopilot.demo("straight", 0)
+	for i in 180:
+		game.tick(DT)
+	assert_false(game.player.on_bridge)
+	assert_lt(game.player.position.x, TownMap.FootBridge.X0, "stopped at the side of the stairs")
+	assert_lt(game.player.position.y, 0.5)

@@ -27,5 +27,7 @@ func _run() -> void:
 		if _times.size() > 1:
 			path = _out.get_basename() + "_%d.%s" % [i + 1, _out.get_extension()]
 		get_viewport().get_texture().get_image().save_png(path)
-		print("shot ", path)
+		print("shot %s  %d fps, process %.1f ms, %d draw calls" % [path, Engine.get_frames_per_second(),
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	get_tree().quit()
