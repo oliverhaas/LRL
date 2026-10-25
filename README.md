@@ -2,9 +2,10 @@
 
 A funny traffic-safety game for children, made in Godot 4.6. You are a child in a small German
 town and run errands: rolls from the bakery, the playground, sweets from the candy shop on the
-square, an ice cream across the Schulstraße, a visit to Oma, and home again. At every kerb of the
+square, an ice cream across the Schulstraße, a visit to Oma, a letter to the mailbox and home again. At every kerb of the
 quiet side streets you have to look left, right and left again. The Schulstraße you cross only at
-the zebra crossing (once the cars have stopped) or at the pedestrian light (on green). The big
+the zebra crossing (once the cars have stopped) or at the pedestrian light (on green). Between
+parked cars you first walk out to their edge, because behind them nobody sees anything. The big
 Hauptstraße you never cross on foot: there is a footbridge. Step onto the road without looking and
 something absurd appears out of thin air on the side
 you did not check (a garbage truck, the fire brigade, an elephant ...) and knocks you over. The

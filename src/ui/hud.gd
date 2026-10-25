@@ -369,7 +369,7 @@ func _build_hint() -> void:
 	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_hint.position.y = 110
+	_hint.position.y = 150
 	_hint.modulate.a = 0.0
 	_root.add_child(_hint)
 

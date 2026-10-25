@@ -25,7 +25,7 @@ func _ready() -> void:
 		n.scale = Vector3.ONE * SCALE
 		add_child(n)
 		var w := {"node": n, "a": way[0], "b": way[1], "t": rng.randf(), "dir": 1.0 if rng.randf() < 0.5 else -1.0,
-			"speed": rng.randf_range(1.1, 1.6), "side": rng.randf_range(-0.5, 0.5)}
+			"speed": rng.randf_range(1.1, 1.6), "side": rng.randf_range(-way[2], way[2])}
 		var players := n.find_children("*", "AnimationPlayer", true, false)
 		if players.size() > 0:
 			var ap: AnimationPlayer = players[0]

@@ -32,6 +32,22 @@ const RAIL_GAPS := [-82.0, -60.0, -9.0, 0.0, 44.0, 60.0]  ## openings in the Hau
 ## The two places to cross the Schulstraße, by their x; each is 2 * CROSSING_HALF wide.
 const CROSSINGS := [{"kind": "zebra", "x": 30.0}, {"kind": "ampel", "x": -30.0}]
 const CROSSING_HALF := 2.0
+## Cars parked half up on the sidewalk along one side of a street (side +1: the +Z kerb). Between
+## them a child sees nothing of the street until it steps out to their edge. "gap" is the wide gap
+## across from the mailbox.
+const PARKING := [{"road": "Birkenweg", "side": 1, "from": -52.0, "to": -12.0, "gap": -30.0}]
+const PARK_IN := 0.6  ## parked cars reach this far into the road past the kerb
+const PARK_W := 1.5
+const PEEK := 0.35  ## past the parked cars' edge by this much, the street is in view
+const PEEK_DEEP := 0.15  ## further out than their edge by more than this is the street proper
+const WIDE_GAP := 1.8
+## Parked car models and their lengths at Car.SCALE, west and east of the wide gap; the van that
+## hides the most stands right beside it.
+const PARK_WEST := [["delivery", 3.25], ["sedan", 2.55], ["suv-luxury", 2.85], ["hatchback-sports", 2.85],
+	["van", 2.75], ["sedan-sports", 2.55], ["suv", 2.55]]
+const PARK_EAST := [["suv", 2.55], ["sedan-sports", 2.55], ["van", 2.75], ["sedan", 2.55],
+	["hatchback-sports", 2.85], ["suv-luxury", 2.85]]
+const PARK_GAPS := [0.9, 1.2, 0.8, 1.4, 1.0]
 
 var roads: Array[Road] = []
 var main_road: Road
@@ -55,6 +71,10 @@ var trees: Array[Vector3] = []
 var lamps: Array[Dictionary] = []
 ## Road signs beside the Schulstraße: {"kind", "pos", "face": toward the cars it is for}.
 var road_signs: Array[Dictionary] = []
+## Stretches of PARKING with their Road, and the cars on them: {"model", "pos", "yaw", "length",
+## "out": toward the sidewalk they stand on}.
+var parking: Array[Dictionary] = []
+var parked: Array[Dictionary] = []
 
 
 ## The footbridge runs north-south: stairs up from the grass strip, a deck over the Hauptstraße,
@@ -105,11 +125,13 @@ func _init() -> void:
 		"eisdiele": {"door": Vector3(39.8, SIDEWALK_Y, south_door), "yaw": 0.0},
 		"schule": {"door": Vector3(-39.8, SIDEWALK_Y, south_door), "yaw": 0.0},
 		"oma": {"door": Vector3(-46.3, SIDEWALK_Y, north_door), "yaw": PI},
+		"briefkasten": {"door": Vector3(-30.0, SIDEWALK_Y, STREETS_X[2][1] - STREET_W * 0.5 - 1.1), "yaw": PI},
 	}
 	_find_junctions()
 	_lay_out_blocks()
 	_lay_out_green()
 	_lay_out_square()
+	_lay_out_parking()
 	_lay_out_lamps()
 	for c in CROSSINGS:
 		for post in crossing_posts(c):
@@ -123,6 +145,8 @@ func _init() -> void:
 		"face": Vector3(-1, 0, 0)})
 	for r in road_signs.slice(-2):
 		circles.append(Vector3(r.pos.x, r.pos.z, 0.15))
+	var post: Vector3 = spots.briefkasten.door + Vector3(0, 0, -1.05)
+	circles.append(Vector3(post.x, post.z, 0.32))
 
 
 # --- questions about a point --------------------------------------------------------------------
@@ -152,6 +176,8 @@ func curb(p: Vector3, reach := 4.0) -> Dictionary:
 		if a < r.from or a > r.to:
 			continue
 		var d := absf(r.offset(p)) - r.width * 0.5
+		if d < 0.0 and peeking(p) and parking_at(p).road == r:
+			d = 0.0  # out at the parked cars' edge counts as at the kerb
 		if d < 0.0 or d > reach:
 			continue
 		if best.is_empty() or d < best.dist:
@@ -180,6 +206,55 @@ func crossing_posts(c: Dictionary) -> Array:
 		{"pos": Vector3(c.x + CROSSING_HALF + 0.6, SIDEWALK_Y, north), "cars": Vector3(1, 0, 0), "across": Vector3(0, 0, 1)},
 		{"pos": Vector3(c.x - CROSSING_HALF - 0.6, SIDEWALK_Y, south), "cars": Vector3(-1, 0, 0), "across": Vector3(0, 0, -1)},
 	]
+
+
+## The stretch of parked cars whose side of the street p is on (road or sidewalk), or {}.
+func parking_at(p: Vector3) -> Dictionary:
+	for st in parking:
+		var r: Road = st.road
+		var a := r.along(p)
+		var o: float = r.offset(p) * st.side
+		if a >= st.from - 0.5 and a <= st.to + 0.5 and o > 0.0 and o <= r.width * 0.5 + SIDEWALK:
+			return st
+	return {}
+
+
+## How far the parked cars' edge toward the middle is from the centre line.
+static func park_edge(r: Road) -> float:
+	return r.width * 0.5 - PARK_IN
+
+
+## Back from the parked cars' edge, the cars hide the street.
+func sight_blocked(p: Vector3) -> bool:
+	var st := parking_at(p)
+	return not st.is_empty() and absf((st.road as Road).offset(p)) > park_edge(st.road) + PEEK
+
+
+## In a gap between parked cars, out at their edge: on the road surface, not yet on the street.
+func peeking(p: Vector3) -> bool:
+	var st := parking_at(p)
+	if st.is_empty():
+		return false
+	var r: Road = st.road
+	var o := absf(r.offset(p))
+	return o >= park_edge(r) - PEEK_DEEP and o <= r.width * 0.5
+
+
+## Squeezing between the parked cars, from the sidewalk behind them out to their edge.
+func in_parked_row(p: Vector3) -> bool:
+	var st := parking_at(p)
+	if st.is_empty():
+		return false
+	var o := absf((st.road as Road).offset(p))
+	return o >= park_edge(st.road) - PEEK_DEEP - 0.3 and o <= park_edge(st.road) + PARK_W + 0.3
+
+
+## Do cars park along this side of r somewhere between s0 and s1?
+func parked_along(r: Road, side: float, s0: float, s1: float) -> bool:
+	for st in parking:
+		if st.road == r and signf(st.side) == signf(side) and s1 > st.from and s0 < st.to:
+			return true
+	return false
 
 
 ## Height for a walker, who may be up on the bridge.
@@ -270,7 +345,8 @@ func entries() -> Array:
 	return out
 
 
-## Sidewalk centre lines inside the walkable area, as [a, b] pairs, for people strolling along.
+## Sidewalk centre lines inside the walkable area, as [a, b, how far to either side people may
+## stray], for people strolling along.
 func walkways() -> Array:
 	var out := []
 	var inside := BOUNDS.grow(-4.0)
@@ -290,11 +366,21 @@ func walkways() -> Array:
 				continue
 			a = a.clamp(inside.position, inside.end)
 			c = c.clamp(inside.position, inside.end)
-			if a.distance_to(c) > 12.0:
-				out.append([Vector3(a.x, SIDEWALK_Y, a.y), Vector3(c.x, SIDEWALK_Y, c.y)])
+			if a.distance_to(c) <= 12.0:
+				continue
+			# behind parked cars the sidewalk is narrower; people keep to the free part
+			var wide := 0.5
+			for st in parking:
+				var sr: Road = st.road
+				var line: float = sr.centre + st.side * (sr.width * 0.5 + SIDEWALK * 0.5)
+				if sr.along_x and a.y == c.y and absf(a.y - line) < 0.01:
+					a.y += st.side * 0.45
+					c.y += st.side * 0.45
+					wide = 0.3
+			out.append([Vector3(a.x, SIDEWALK_Y, a.y), Vector3(c.x, SIDEWALK_Y, c.y), wide])
 	var gz := GREEN.end.y - SIDEWALK * 0.5
-	out.append([Vector3(-95, SIDEWALK_Y, gz), Vector3(95, SIDEWALK_Y, gz)])
-	out.append([Vector3(-95, SIDEWALK_Y, -84.0), Vector3(95, SIDEWALK_Y, -84.0)])
+	out.append([Vector3(-95, SIDEWALK_Y, gz), Vector3(95, SIDEWALK_Y, gz), 0.5])
+	out.append([Vector3(-95, SIDEWALK_Y, -84.0), Vector3(95, SIDEWALK_Y, -84.0), 0.5])
 	return out
 
 
@@ -397,10 +483,42 @@ func _lay_out_lamps() -> void:
 			if r.is_collector():
 				for c in CROSSINGS:
 					free = free and absf(p.x - c.x) > 6.0
+			free = free and parking_at(p).is_empty()
 			if free:
 				lamps.append({"pos": p, "facing": -r.toward_centre(p)})
 				circles.append(Vector3(p.x, p.z, 0.22))
 			s += 32.0
+
+
+func _lay_out_parking() -> void:
+	for p in PARKING:
+		var r: Road
+		for road in roads:
+			if road.name == p.road:
+				r = road
+		var st := {"road": r, "side": p.side, "from": p.from, "to": p.to}
+		parking.append(st)
+		var off: float = p.side * (park_edge(r) + PARK_W * 0.5)
+		var heading: Vector3 = r.axis() * p.side
+		var out: Vector3 = r.across_axis() * p.side
+		for run in [[PARK_WEST, -1.0], [PARK_EAST, 1.0]]:
+			var models: Array = run[0]
+			var d: float = run[1]
+			var s: float = p.gap + d * WIDE_GAP * 0.5
+			var i := 0
+			while true:
+				var m: Array = models[i % models.size()]
+				var length: float = m[1]
+				var far: float = s + d * length
+				if far < p.from or far > p.to:
+					break
+				var mid := r.point(s + d * length * 0.5, off, ROAD_Y)
+				parked.append({"model": m[0], "pos": mid, "yaw": atan2(heading.x, heading.z), "length": length,
+					"out": out})
+				var half := Vector2(length, PARK_W) * 0.5 if r.along_x else Vector2(PARK_W, length) * 0.5
+				rects.append(Rect2(Vector2(mid.x, mid.z) - half, half * 2.0))
+				s = far + d * PARK_GAPS[i % PARK_GAPS.size()]
+				i += 1
 
 
 ## Calls add(a, b) for each piece of a line from x0 to x1 that leaves out a gap of `half` around each

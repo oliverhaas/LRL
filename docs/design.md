@@ -57,9 +57,23 @@ and children want to see it again.
   light), Ab nach Hause (two side-street kerbs). "Achtung Kinder" signs warn the drivers before the
   school.
 
+## Part 4: parked cars
+
+- On the south side of the Birkenweg, between the Gartenstraße and the west street, cars park half
+  on the kerb, bumper to bumper. Opposite stands a yellow mailbox. There is one gap, wide enough
+  for a child, right in front of it; no lamps and no driveways along the row.
+- Errand 7 (Ab nach Hause) now first takes Oma's letter to the mailbox. The child steps into the
+  gap and sees nothing but cars: looking there does not count, and what was looked before is
+  forgotten. The HUD says "Die Autos verdecken die Sicht! Geh vor bis zur Kante." Between the cars
+  the child walks slowly, so it can stop where the cars end.
+- At the edge of the parked cars (still outside the lane, but past their bumpers) the street opens
+  up both ways. That is the kerb now: "Hier siehst du alles: links, rechts, links!" A car passing
+  close by does not catch a child standing there.
+- Stepping out from behind the cars without that is "VERDECKT!": the punisher did not see you
+  either.
+
 ## Later lessons (ideas)
 
 - Traffic lights: the car that runs a late amber.
-- Parked cars: step out to the edge of the parked car and look from there.
 - A ball rolls into the street.
 - A car backs out of a driveway.

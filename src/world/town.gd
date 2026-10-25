@@ -51,6 +51,8 @@ func _ready() -> void:
 				_square(b)
 	_lamps()
 	_crossings()
+	_parked_cars()
+	_mailbox()
 	_barriers()
 	_far_away()
 	var bridge := preload("res://src/world/bridge_model.gd").new()
@@ -265,6 +267,7 @@ func _frontage(e: Dictionary, playground_block: bool) -> void:
 			var door: Vector3 = map.spots[spot].door
 			gaps.append([(door.x if e.along_x else door.z) - 0.8, (door.x if e.along_x else door.z) + 0.8])
 		var drive := 0.0
+		var may_park: bool = not map.parked_along(e.road, signf(e.line - (e.road as Road).centre), s0, s1)
 		if l[2] and spot == "" and _beside_school(e, sc):
 			# the schoolyard: a few trees behind the fence
 			for k in 3:
@@ -272,7 +275,7 @@ func _frontage(e: Dictionary, playground_block: bool) -> void:
 					(e.out as Vector3) * (6.0 + 4.0 * (k % 2)), 9.0, k * 1.7)
 		elif l[2] and spot == "":
 			var house := _house(e, sc, s1 - s0)
-			if house and _rng.randf() < 0.35:
+			if house and _rng.randf() < 0.35 and may_park:
 				drive = _driveway(e, house, s0, s1)
 				if drive != 0.0:
 					gaps.append([drive - 1.5, drive + 1.5])
@@ -298,6 +301,8 @@ func _beside_school(e: Dictionary, sc: float) -> bool:
 
 func _spot_on(e: Dictionary, s0: float, s1: float) -> String:
 	for key in map.spots:
+		if key == "briefkasten":
+			continue  # stands on the sidewalk, the lot behind it is an ordinary one
 		var door: Vector3 = map.spots[key].door
 		var s := door.x if e.along_x else door.z
 		var c := door.z if e.along_x else door.x
@@ -564,6 +569,56 @@ func _crossings() -> void:
 		var tex: Texture2D = Signs.zebra() if s.kind == "zebra" else Signs.children()
 		var size := Vector2(0.62, 0.62) if s.kind == "zebra" else Vector2(0.72, 0.66)
 		add_child(Signs.post(tex, size, s.pos, s.face))
+
+
+# --- parked cars and the mailbox ----------------------------------------------------------------
+
+## Half up on the sidewalk, so they lean away from it a little.
+func _parked_cars() -> void:
+	var lean := 0.12
+	for c in map.parked:
+		var path: String = CARS + c.model + ".glb"
+		if not _batches.has(path):
+			_batches[path] = []
+		var turn := Basis(Vector3.UP, c.yaw)
+		var raise_x := turn.x.dot(c.out) > 0.0
+		var b := turn * Basis(Vector3(0, 0, 1), lean if raise_x else -lean) * Basis.from_scale(Vector3.ONE * Car.SCALE)
+		_batches[path].append(Transform3D(b, c.pos + Vector3(0, 0.07, 0)))
+
+
+## A yellow mailbox on a post at the back of the sidewalk.
+func _mailbox() -> void:
+	var spot: Dictionary = map.spots.briefkasten
+	var at: Vector3 = spot.door - Vector3(-sin(spot.yaw), 0, -cos(spot.yaw)) * 1.05
+	var root := Node3D.new()
+	root.position = at
+	root.rotation.y = spot.yaw
+	add_child(root)
+	var yellow := StandardMaterial3D.new()
+	yellow.albedo_color = Color(0.99, 0.78, 0.08)
+	yellow.roughness = 0.5
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color(0.35, 0.36, 0.38)
+	var parts := [[Vector3(0.09, 0.85, 0.09), Vector3(0, 0.42, 0), grey], [Vector3(0.5, 0.62, 0.38), Vector3(0, 1.12, 0), yellow],
+		[Vector3(0.52, 0.06, 0.4), Vector3(0, 1.45, 0), yellow], [Vector3(0.3, 0.035, 0.02), Vector3(0, 1.3, -0.2), grey]]
+	for part in parts:
+		var mi := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = part[0]
+		mi.mesh = mesh
+		mi.position = part[1]
+		mi.material_override = part[2]
+		root.add_child(mi)
+	var label := Label3D.new()
+	label.text = "BRIEFE"
+	label.font = preload("res://src/ui/fonts.gd").bold()
+	label.font_size = 64
+	label.pixel_size = 0.0022
+	label.modulate = Color(0.15, 0.15, 0.2)
+	label.outline_size = 0
+	label.position = Vector3(0, 1.05, -0.195)
+	label.rotation.y = PI
+	root.add_child(label)
 
 
 # --- grass strip, square, lamps ----------------------------------------------------------------

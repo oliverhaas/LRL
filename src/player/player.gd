@@ -24,6 +24,8 @@ var camera: Camera3D
 ## to turn to. Both are ignored when null.
 var auto_move: Variant = null
 var auto_yaw: Variant = null
+## The game slows the walker down where it has to inch forward.
+var speed_cap := INF
 
 var _look_target: Variant = null
 var _bob := 0.0
@@ -94,7 +96,7 @@ func tick(dt: float) -> void:
 		move = move.normalized()
 	var fwd := look_dir()
 	var right := Vector3(-fwd.z, 0, fwd.x)
-	var target_speed := (RUN if running else WALK) * move.length()
+	var target_speed := minf((RUN if running else WALK) * move.length(), speed_cap)
 	var dir := (right * move.x + fwd * move.y)
 	if dir.length() > 0.001:
 		dir = dir.normalized()

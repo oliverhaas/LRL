@@ -73,3 +73,23 @@ func test_the_schulstrasse_and_its_crossings() -> void:
 	assert_lt(map.spots.oma.door.z, TownMap.SCHUL_Z, "Oma lives on this side")
 	for e in map.entries():
 		assert_false((e.road as Road).is_collector(), "Schulstraße cars come in at its own ends")
+
+
+func test_parked_cars_on_the_birkenweg() -> void:
+	assert_gt(map.parked.size(), 8)
+	var birken: float = TownMap.STREETS_X[2][1]
+	for c in map.parked:
+		var p: Vector3 = c.pos
+		assert_gte(p.z - birken - TownMap.PARK_W * 0.5, TownMap.PARK_IN + 1.79, "clear of the moving lane")
+		for j in map.junctions:
+			assert_false((j.box as Rect2).grow(4.0).has_point(Vector2(p.x, p.z)), "not at a junction")
+	# the gap in front of the mailbox
+	var gap_w := INF
+	for c in map.parked:
+		gap_w = minf(gap_w, absf(c.pos.x + 30.0) - c.length * 0.5)
+	assert_gte(gap_w * 2.0, 1.6, "a gap wide enough to step into")
+	assert_true(map.is_free(Vector3(-30, 0, 72.7)), "behind the gap")
+	assert_true(map.sight_blocked(Vector3(-30, 0, 71.4)), "the cars hide the street")
+	assert_true(map.peeking(Vector3(-30, 0, 70.6)), "out at the edge")
+	assert_false(map.sight_blocked(Vector3(-30, 0, 70.6)))
+	assert_false(map.sight_blocked(Vector3(-4.3, 0, 71.4)), "no cars at the corner")

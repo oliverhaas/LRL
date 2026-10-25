@@ -1,7 +1,8 @@
 class_name Autopilot
 extends RefCounted
 ## Scripted walking for demos, screenshots and tests. Each step sets a move and/or a yaw and lasts for
-## some seconds, walks to a point, or waits until `check` says it may cross ("zebra", "green").
+## some seconds, walks to a point (within "near", default 0.4 m), or waits until `check` says it may
+## cross ("zebra", "green").
 
 const Y := TownMap.SIDEWALK_Y
 ## How far the head turns for a look: well past LookCheck.TURN_DEG, and short of 90 degrees so the
@@ -27,9 +28,10 @@ const ROUTES := [
 	[{"to": Vector3(38.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 128.4)},
 		{"yaw": 0.0, "sec": 0.5}, {"wait": "green", "yaw": 0.0}, {"to": Vector3(-30.0, Y, 119.6)},
 		{"to": Vector3(-46.3, Y, 118.4)}],
-	[{"to": Vector3(-44.0, Y, 118.6)}, {"to": Vector3(-4.3, Y, 118.6)}, {"to": Vector3(-4.3, Y, 72.5)},
-		{"to": Vector3(-8.0, Y, 71.6)}, {"look": 0.0}, {"to": Vector3(-8.0, Y, 64.4)}, {"to": Vector3(-4.3, Y, 63.5)},
-		{"to": Vector3(-4.9, Y, 42.4)}],
+	[{"to": Vector3(-44.0, Y, 118.6)}, {"to": Vector3(-4.3, Y, 118.6)}, {"to": Vector3(-4.3, Y, 72.8)},
+		{"to": Vector3(-30.0, Y, 72.8)}, {"to": Vector3(-30.0, Y, 71.4), "near": 0.1},
+		{"to": Vector3(-30.0, Y, 70.6), "near": 0.1}, {"look": 0.0}, {"to": Vector3(-30.0, Y, 64.0)},
+		{"to": Vector3(-4.3, Y, 64.0)}, {"to": Vector3(-4.9, Y, 42.4)}],
 ]
 
 var steps: Array = []
@@ -59,7 +61,7 @@ func tick(player: Player, dt: float) -> void:
 		var to: Vector3 = s.to - player.position
 		player.auto_yaw = atan2(-to.x, -to.z)
 		player.auto_move = Vector2(0, 1) if absf(wrapf(player.auto_yaw - player.yaw, -PI, PI)) < 0.6 else Vector2.ZERO
-		finished = Vector2(to.x, to.z).length() < 0.4
+		finished = Vector2(to.x, to.z).length() < s.get("near", 0.4)
 	else:
 		player.auto_move = s.get("move", Vector2.ZERO)
 		player.auto_yaw = s.get("yaw", null)

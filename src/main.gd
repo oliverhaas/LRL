@@ -15,6 +15,8 @@ const BRIEF_SEC := 1.2  ## demos confirm the errand card after this long
 const CURB_STICK := 0.3  ## at a corner, the other street's kerb takes over once it is this much nearer
 const MAIN_WARNING := "Hauptstraße! Hier geht man nie rüber.\nNimm die Brücke!"
 const COLLECTOR_WARNING := "Schulstraße! Rüber nur am Zebrastreifen\noder an der Ampel."
+const BLOCKED_HINT := "Die Autos verdecken die Sicht!\nGeh vor bis zur Kante."
+const PEEK_SPEED := 1.1  ## between parked cars the child inches forward
 
 var state := State.BRIEF
 var map: TownMap
@@ -38,6 +40,7 @@ var _beacon: Node3D
 var _curb_road: Road  ## the street whose kerb the player is at; the look check is for it
 var _at_curb := false
 var _at_crossing := {}  ## the crossing over the Schulstraße the player waits at, or {}
+var _blocked := false  ## at the kerb, but parked cars hide the street
 var _crossing: Road  ## the street the player is walking on
 var _last_off_road := Vector3.ZERO
 var _cause := {}
@@ -206,7 +209,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _play(dt: float) -> void:
 	var p := player.position
 	var road: Road = null if player.on_bridge else map.road_at(p)
-	if road == null:
+	player.speed_cap = PEEK_SPEED if map.in_parked_row(p) else INF
+	# out at the edge of the parked cars is still the kerb, not the street
+	var street: Road = null if road == null or map.peeking(p) else road
+	if street == null:
 		if _crossing != null:
 			_crossing = null
 			look.reset()
@@ -231,6 +237,8 @@ func _play(dt: float) -> void:
 			return
 		elif not look.is_safe():
 			_doom(look.missing_side(), look.progress(), across)
+			if not map.parking_at(_last_off_road).is_empty():
+				_cause.kind = "parked"
 			return
 	elif not _crossing.is_collector() and map.collector.contains(p) or \
 			_crossing.is_collector() and map.crossing_at(p).is_empty():
@@ -240,7 +248,9 @@ func _play(dt: float) -> void:
 		return
 	_update_hud(p)
 	if road != null:
-		var car := traffic.car_hitting(p, Player.RADIUS)
+		# at the edge of the parked cars only the middle of the child counts, so a car that passes
+		# close by does not catch a child who is doing it right
+		var car := traffic.car_hitting(p, 0.0 if map.peeking(p) else Player.RADIUS)
 		if car:
 			_car_hit(car)
 			return
@@ -261,8 +271,12 @@ func _track_curb(p: Vector3, dt: float) -> void:
 		look.reset()
 	var near_kerb := _curb_road != null and _kerb_dist(_curb_road, p) <= TownMap.CURB_ZONE
 	_at_crossing = map.crossing_at(p, TownMap.CURB_ZONE) if near_kerb and _curb_road.is_collector() else {}
+	# behind parked cars looking shows nothing, and what was seen before no longer counts
+	_blocked = near_kerb and map.sight_blocked(p)
+	if _blocked:
+		look.reset()
 	# at the Schulstraße, looking counts only at the zebra; the light says when to go
-	_at_curb = near_kerb and not _curb_road.is_main() and (not _curb_road.is_collector() or
+	_at_curb = near_kerb and not _blocked and not _curb_road.is_main() and (not _curb_road.is_collector() or
 		_at_crossing.get("kind", "") == "zebra")
 	look.update(player.look_dir(), _across(p), _at_curb, dt)
 
@@ -304,9 +318,15 @@ func _update_hud(p: Vector3) -> void:
 		hud.warn("")
 		var turned := LookCheck.side_of(player.look_dir(), _across(p)) if _at_curb else ""
 		var title := ""
-		if _at_crossing.get("kind", "") == "zebra" and traffic.signals.zebra_cars_coming(traffic.cars):
+		var shown := _at_curb and _crossing == null
+		if _blocked and _crossing == null and (map.in_parked_row(p) or player.look_dir().dot(_across(p)) > 0.3):
+			title = BLOCKED_HINT
+			shown = true
+		elif _at_crossing.get("kind", "") == "zebra" and traffic.signals.zebra_cars_coming(traffic.cars):
 			title = "Warte, bis die Autos stehen!"
-		hud.show_curb(_at_curb and _crossing == null, look.progress(), look.is_safe(), turned, title)
+		elif shown and map.peeking(p) and not look.is_safe():
+			title = "Hier siehst du alles: links, rechts, links!"
+		hud.show_curb(shown, look.progress(), look.is_safe(), turned, title)
 	var to: Vector3 = _goal().pos - p
 	to.y = 0.0
 	hud.show_compass(player.look_dir().signed_angle_to(to.normalized(), Vector3.UP), to.length())
@@ -398,6 +418,8 @@ func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
 		words = ["NICHT HIER!", "Nur am Zebrastreifen"]
 	elif _cause.kind == "red":
 		words = ["ROT!", "Bei Rot bleibst du stehen"]
+	elif _cause.kind == "parked":
+		words = ["VERDECKT!", "Erst vor bis zur Kante"]
 	_knock(-side_dir, e.speed, side_dir, words, _cause.kind == "main")
 
 
@@ -454,6 +476,9 @@ func _lesson() -> void:
 		elif _cause.kind == "red":
 			lines = "Die Ampel war rot. Bei Rot fahren die Autos.\nUnd schon kam %s." % name_text
 			rule = "Bei Rot: stehen bleiben.\nErst bei Grün gehen!"
+		elif _cause.kind == "parked":
+			lines = "Hinter den Autos hast du nichts gesehen.\nUnd %s hat dich nicht gesehen." % name_text
+			rule = "Parkende Autos? Erst vor bis zur Kante.\nDann links, rechts, links!"
 		else:
 			var word := "links" if _cause.side == "left" else "rechts"
 			if _cause.side == "left" and _cause.step == 2:

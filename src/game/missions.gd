@@ -77,9 +77,12 @@ static func all(map: TownMap) -> Array:
 		{
 			"title": "Ab nach Hause",
 			"start": "oma",
-			"lines": "Es wird Abend.\nJetzt aber schnell nach Hause.",
-			"rule": "Auch auf dem Heimweg: links, rechts, links!",
-			"goals": [{"pos": s.zuhause.door, "text": "Nach Hause"}],
+			"lines": "Oma gibt dir einen Brief für den Briefkasten mit.\nAm Birkenweg parken viele Autos.",
+			"rule": "Parkende Autos? Erst vor bis zur Kante.\nDann links, rechts, links!",
+			"goals": [
+				{"pos": s.briefkasten.door, "text": "Zum Briefkasten"},
+				{"pos": s.zuhause.door, "text": "Nach Hause"},
+			],
 			"done": "Zuhause!",
 		},
 	]

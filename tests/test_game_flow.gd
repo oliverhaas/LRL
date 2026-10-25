@@ -1,7 +1,8 @@
 extends GutTest
 ## The whole game driven by the autopilot, without traffic: careless gets knocked over and taught,
 ## careful runs every errand, the Hauptstraße always ends badly and the bridge is the way over. The
-## Schulstraße only at the zebra (after looking) or at the light on green.
+## Schulstraße only at the zebra (after looking) or at the light on green. Between parked cars,
+## looking counts only from their edge.
 
 const MainScene := preload("res://src/main.tscn")
 const MainScript := preload("res://src/main.gd")
@@ -193,3 +194,37 @@ func test_wait_for_green_and_cross() -> void:
 	assert_eq(game.state, MainScript.State.PLAY, "nothing happened")
 	assert_true(a.done(), "over the road")
 	assert_lt(game.player.position.z, 120.25)
+
+
+func test_looking_from_behind_parked_cars_does_not_count() -> void:
+	_place(-30.0, 71.4, 0.0)
+	game.autopilot = Autopilot.new(Autopilot.look_steps(0.0) + [{"move": Vector2(0, 1), "yaw": 0.0, "sec": 6.0}])
+	assert_true(_run_until(MainScript.State.DOOM, 15.0))
+	assert_eq(game._cause.kind, "parked")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+
+
+func test_look_from_the_edge_of_the_parked_cars() -> void:
+	_place(-30.0, 72.8, 0.0)
+	var a := Autopilot.new([{"to": Vector3(-30.0, TownMap.SIDEWALK_Y, 70.6), "near": 0.1}] + Autopilot.look_steps(0.0) +
+		[{"to": Vector3(-30.0, TownMap.SIDEWALK_Y, 64.0)}])
+	game.autopilot = a
+	var t := 0.0
+	while t < 25.0 and not a.done():
+		game.tick(DT)
+		t += DT
+	assert_eq(game.state, MainScript.State.PLAY, "nothing happened")
+	assert_true(a.done(), "over the Birkenweg")
+
+
+func test_a_passing_car_misses_the_child_at_the_edge() -> void:
+	_place(-30.0, 70.6, PI / 2)
+	var birken: Road = game.map.parking[0].road
+	game.traffic._spawn_residential(birken, 1, -31.0)
+	var car: Car = game.traffic.cars[0]
+	car.speed = 8.0
+	assert_true(car.overlaps(game.player.position, Player.RADIUS), "it would catch the child's shoulder")
+	for i in 10:
+		game.tick(DT)
+	assert_eq(game.state, MainScript.State.PLAY, "the car passes the child at the edge")
+	game.traffic.cars.clear()

@@ -29,7 +29,8 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `src/world/`) draws road signs and the little light man into images.
 - `src/game/`: missions (errands), look check, punisher, knockout, autopilot (`ROUTES`), puff, sfx.
   Autopilot `{"wait": "zebra"|"green"}` steps stand still until `autopilot.check` says go; tests that
-  drive careful routes over the Schulstraße set `check = game._may_cross`.
+  drive careful routes over the Schulstraße set `check = game._may_cross`. A `"near"` on a `"to"`
+  step sets how close counts (default 0.4 m).
 - `src/ui/`: HUD (errand title, compass, kerb chips, Hauptstraße warning, cards, lesson banner).
 
 ## Conventions and gotchas
@@ -40,6 +41,10 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   Schulstraße (`map.collector`, Kind COLLECTOR) along X at z = 124, 7.5 m, with
   `TownMap.CROSSINGS` (zebra x = 30, ampel x = -30). North (-Z) is the Hauptstraße, the square and
   the shop; south is the Schulstraße with the ice-cream parlour, the school and Oma.
+- Parked cars (`TownMap.PARKING`, on the Birkenweg): their inner edge is `park_edge(road)` from the
+  centre. `map.peeking(p)` is the strip at their edge that counts as kerb, not street;
+  `map.sight_blocked(p)` behind them resets the look check; `map.in_parked_row(p)` caps the walking
+  speed.
 - New `class_name` scripts need `~/godot/godot --headless --path . --editor --quit` once before
   headless runs find them.
 - Autopilot look spots must stand within `TownMap.CURB_ZONE` (1.3 m) of the kerb, or looks don't
