@@ -1,7 +1,8 @@
 extends GutTest
 ## Cars stay on the streets, don't drive into each other, and brake for a child on the road. On the
 ## Schulstraße they stop for a child at the zebra crossing and at a red light. Cyclists on the
-## Radweg ring and brake for a child on it, ring at a child at its edge and ride on.
+## Radweg ring and brake for a child on it, ring at a child at its edge and ride on. Before a turn a
+## car blinks on the side it turns to.
 
 const DT := 1.0 / 30.0
 
@@ -143,3 +144,57 @@ func test_bikes_ride_both_ways_and_meet_without_a_crash() -> void:
 			assert_gt(c.speed, 3.0, "riding, not braking for oncoming bikes")
 			ways[signf(c.heading.x)] = true
 	assert_eq(ways.size(), 2, "both ways")
+
+
+func _side_street() -> Road:
+	for r in map.roads:
+		if r.name == "Spielplatzweg":
+			return r
+	return null
+
+
+func test_a_car_blinks_before_it_turns_and_stops_after() -> void:
+	traffic.enabled = false
+	var side := _side_street()
+	var c := traffic.send_turning(map.collector, -1, 133.0, -1)  # westbound, into the Spielplatzweg
+	assert_eq(c.blink, 0, "far from the corner: no blinking")
+	var seen := 0
+	var t := 0.0
+	while t < 30.0 and c.position.z > 110.0:
+		traffic.tick(DT, null)
+		t += DT
+		if c.blink != 0:
+			seen = c.blink
+			assert_lt(c.position.x - (side.centre + side.width * 0.5), Car.BLINK_DIST + 1.0, "only near the corner")
+	assert_eq(seen, 1, "right, into the side street")
+	assert_true(side.contains(c.position), "turned in")
+	assert_lt(c.heading.z, -0.9, "heading north")
+	assert_eq(c.blink, 0, "and off again")
+
+
+func test_from_the_other_way_it_blinks_left() -> void:
+	traffic.enabled = false
+	var c := traffic.send_turning(map.collector, 1, 7.0, -1)  # eastbound, past the Gartenstraße
+	var seen := 0
+	var t := 0.0
+	while t < 30.0 and c.position.z > 110.0:
+		traffic.tick(DT, null)
+		t += DT
+		if c.blink != 0:
+			seen = c.blink
+	assert_eq(seen, -1)
+	assert_true(_side_street().contains(c.position))
+
+
+func test_distance_to_a_crossing_line() -> void:
+	var side := _side_street()
+	var c := Car.new()
+	add_child_autofree(c)
+	c.position = Vector3(80, 0, 122.0)
+	c.add_point(Vector3(62, 0, 122.0), 5.0)
+	c.add_point(Vector3(62, 0, 110.0), 5.0)
+	assert_almost_eq(c.distance_to(side, 118.0), 18.0 + 4.0, 0.01, "along the Schulstraße and round the corner")
+	assert_eq(c.distance_to(side, 100.0), INF, "its route ends before that line")
+	assert_eq(c.distance_to(map.collector, 50.0), INF, "it never crosses the Schulstraße")
+	c.position = Vector3(62, 0, 118.5)
+	assert_eq(c.distance_to(side, 118.0), 0.0, "across the line right now")

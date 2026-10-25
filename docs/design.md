@@ -133,7 +133,26 @@ and children want to see it again.
 - Bikes and riders are built from simple shapes (Bike, with a Kenney character on the saddle),
   the ducks too; the bell and the quack come from `tools/make_sfx.py`.
 
+## Part 9: Abbiegen
+
+- Cars now blink before every turn: orange lights at the front and back corners, on the side they
+  turn to, from 30 m before the junction.
+- A new errand 7, Kerzen holen: Paul's mum has no candles for the cake, so the child goes from
+  Paul's to the new KIOSK at the corner of the Schulstraße and the Spielplatzweg, and back. The
+  errands after it move up by one; home is now errand 12.
+- At the corner the child crosses the Spielplatzweg, and a car comes along the Schulstraße from
+  beyond it, blinks and turns in, right over the place where the child crosses. On the way there it
+  comes from the east and turns right; on the way back it comes from the west and turns left.
+  Either way the child sees it come. It adapts its speed so that it is at the corner about 5 s
+  after the child comes to the kerb, while the child looks.
+- While it blinks and the child looks at it, the HUD says "Das Auto blinkt: Es biegt hier ab!
+  Bleib stehen und warte." When it is round the corner: "Jetzt ist es vorbei. Nochmal: links,
+  rechts, links!"
+- Stepping out while it comes is "ABBIEGER! Auf den Blinker achten": the car vanishes in a puff
+  and the punisher comes along the Schulstraße and round the corner, along a curve that runs
+  through the child. The lesson: "Blinkt ein Auto? Es biegt vielleicht ab! Warte, bis es vorbei
+  ist." Knocked over, the child is back at the kerb and the next car comes.
+
 ## Later lessons (ideas)
 
-- Abbiegen: a car turns into the side street while the child crosses at the corner.
 - Spielstraße: walking pace and children on the street, but cars still come.

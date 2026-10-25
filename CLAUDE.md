@@ -7,9 +7,10 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 - Tests: `tools/run_tests.sh` (GUT, headless). Run before every commit.
 - Look at changes with `tools/screenshot.sh OUT.png TIMES [WxH] [-- game args]`: offscreen on the
   real GPU, sound always off, nothing on the user's screen, fps in the log.
-  `--demo=careless|careful|glance|straight|hasty` drives the player (hasty: careful, but goes at
-  green without looking), `--mission=N`, `--place=x,z,yawdeg` and `--go` start anywhere,
-  `--punish=<id>` fixes the punisher, `--traffic=0` empties the streets.
+  `--demo=careless|careful|glance|straight|hasty|impatient` drives the player (hasty: careful, but
+  goes at green without looking; impatient: looks at every kerb, never waits), `--mission=N`,
+  `--place=x,z,yawdeg` and `--go` start anywhere, `--punish=<id>` fixes the punisher,
+  `--traffic=0` empties the streets.
 - The town without the game: `SCENE=res://tools/town_view.tscn tools/screenshot.sh OUT 5 --
   --cam=x,y,z,yawdeg,pitchdeg` (pitch -89.5 for straight down, -90 renders nothing); `--bikes=x,z`
   puts a town bike and a racing bike there.
@@ -43,12 +44,20 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `traffic.quiet_lane` (no new cars in that lane) and clears it, `signals.hold` keeps the cars'
   green until the lane is empty, at amber it comes via `traffic.send()` as a `reckless` car (stop
   gaps ignore it), and `vanish()` puffs it away. `signals.changed` fires on every light change.
+  Cars blink before turns: `add_point(..., turn)` marks the turn points (+1 right, -1 left),
+  `car.blink` is the blinker on. `car.distance_to(road, s)` is how far a car drives until it crosses
+  the line across `road` at `s` (INF if never); `traffic.crossing_soon()` is the nearest such car.
+  `abbieger.gd` is the car that turns into the side street of an errand with `"abbieger": street`:
+  when the child comes near the corner, `traffic.send_turning()` sends it along the Schulstraße
+  from beyond the side street, paced to be there 5 s after the child reaches the kerb;
+  `danger(road, p)` dooms a child who steps out while it comes, and `route(p)` is the curve round
+  the corner that the punisher takes instead (`punisher.spawn(..., route)`).
   Cyclists are Cars too (`setup_bike`, `car.bike`, a bell for a horn, a smaller `caution`); traffic
   spawns them at both ends of the Radweg and `bike_coming(p, dist)` answers the autopilot's
   `"radweg"` wait. The punisher's `RADWEG` list is the bike race (`abreast` riders per row).
   `signs.gd` (in `src/world/`) draws road signs and the little light man into images.
 - `src/game/`: missions (errands), look check, punisher, knockout, autopilot (`ROUTES`), puff, sfx.
-  Autopilot `{"wait": "zebra"|"green"|"driveway"|"raser"}` steps stand still until
+  Autopilot `{"wait": "zebra"|"green"|"driveway"|"raser"|"radweg"|"abbieger"}` steps stand still until
   `autopilot.check` says go; tests that drive careful routes over the Schulstraße set
   `check = game._may_cross`. A `"near"` on a `"to"` step sets how close counts (default 0.4 m).
 - `src/ui/`: HUD (errand title, compass, kerb chips, Hauptstraße warning, cards, lesson banner).

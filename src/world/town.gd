@@ -330,6 +330,8 @@ func _frontage(e: Dictionary, playground_block: bool) -> void:
 			_bakery(e, sc)
 		elif spot == "eisdiele":
 			_ice_cream(e, sc)
+		elif spot == "kiosk":
+			_kiosk(e, sc)
 		elif spot == "oma":
 			_oma(e, sc)
 		elif spot == "paul":
@@ -452,7 +454,7 @@ func _fence(e: Dictionary, s0: float, s1: float, gaps: Array, spot: String) -> v
 	var style := _rng.randi() % 3
 	if spot == "zuhause" or spot == "oma":
 		style = 1
-	elif spot == "baeckerei" or spot == "eisdiele":
+	elif spot in ["baeckerei", "eisdiele", "kiosk"]:
 		return  # the shop front stands right at the sidewalk
 	var pieces := [[s0, s1]]
 	for g in gaps:
@@ -520,6 +522,19 @@ func _bakery(e: Dictionary, sc: float) -> void:
 	shop.roll = true
 	add_child(shop)
 	var door: Vector3 = map.spots.baeckerei.door
+	shop.position = door - (e.out as Vector3) * 0.6
+	shop.rotation.y = facing_yaw(e.out) + PI
+
+
+func _kiosk(e: Dictionary, sc: float) -> void:
+	var n := _house(e, sc, LOT, CITY + "building-a.glb", 0.15, 8.0)
+	if n:
+		Facades.paint_with(n, Color(0.8, 0.92, 0.72), Color(0.15, 0.55, 0.5), true)
+	var shop := Shopfront.new()
+	shop.title = "KIOSK"
+	shop.stripe = Color(0.15, 0.6, 0.55)
+	add_child(shop)
+	var door: Vector3 = map.spots.kiosk.door
 	shop.position = door - (e.out as Vector3) * 0.6
 	shop.rotation.y = facing_yaw(e.out) + PI
 

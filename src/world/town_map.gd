@@ -150,6 +150,7 @@ func _init() -> void:
 		"schule": {"door": Vector3(-39.8, SIDEWALK_Y, south_door), "yaw": 0.0},
 		"oma": {"door": Vector3(-46.3, SIDEWALK_Y, north_door), "yaw": PI},
 		"paul": {"door": Vector3(-4.9, SIDEWALK_Y, 98.0), "yaw": -PI / 2},
+		"kiosk": {"door": Vector3(73.2, SIDEWALK_Y, north_door), "yaw": PI},
 		"briefkasten": {"door": Vector3(-30.0, SIDEWALK_Y, STREETS_X[2][1] - STREET_W * 0.5 - 1.1), "yaw": PI},
 		"park": {"door": Vector3(GATE_X, SIDEWALK_Y, south_door), "yaw": 0.0},
 		"teich": {"door": Vector3(POND.x, SIDEWALK_Y, POND.y - POND.z - 1.0), "yaw": 0.0},

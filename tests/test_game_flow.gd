@@ -4,7 +4,8 @@ extends GutTest
 ## Schulstraße only at the zebra (after looking) or at the light on green. Between parked cars,
 ## looking counts only from their edge. Mats's ball rolls onto the street: never run after it. A car
 ## backing out of a driveway: wait until it is gone. A car running the red: at green, still look.
-## The Radweg in the park: look there too, or a bike race comes; wait while bikes are close.
+## The Radweg in the park: look there too, or a bike race comes; wait while bikes are close. At the
+## corner a car blinks and turns in: wait until it is round, or something else comes round instead.
 
 const MainScene := preload("res://src/main.tscn")
 const MainScript := preload("res://src/main.gd")
@@ -289,8 +290,8 @@ func test_walking_behind_the_car_backing_out() -> void:
 
 
 func test_at_green_wait_for_the_car_that_does_not_stop() -> void:
-	game.start_mission(8)
-	game.autopilot = Autopilot.demo("careful", 8)
+	game.start_mission(9)
+	game.autopilot = Autopilot.demo("careful", 9)
 	game.autopilot.check = game._may_cross
 	assert_true(_run_until(MainScript.State.PLAY, 3.0))
 	var came := false
@@ -308,8 +309,8 @@ func test_at_green_wait_for_the_car_that_does_not_stop() -> void:
 
 
 func test_going_at_green_without_looking() -> void:
-	game.start_mission(8)
-	game.autopilot = Autopilot.demo("hasty", 8)
+	game.start_mission(9)
+	game.autopilot = Autopilot.demo("hasty", 9)
 	game.autopilot.check = game._may_cross
 	assert_true(_run_until(MainScript.State.DOOM, 40.0))
 	assert_eq(game._cause.kind, "raser")
@@ -322,7 +323,7 @@ func test_going_at_green_without_looking() -> void:
 
 
 func test_the_light_waits_until_the_lane_is_clear() -> void:
-	game.start_mission(8)
+	game.start_mission(9)
 	game.confirm()
 	var blocker: Car = game.traffic.send("sedan", game.map.collector, -1, 10.0, 0.0)
 	blocker.speed = 0.0
@@ -342,8 +343,8 @@ func test_the_light_waits_until_the_lane_is_clear() -> void:
 
 
 func test_onto_the_radweg_without_looking_brings_a_bike_race() -> void:
-	game.start_mission(9)
-	game.autopilot = Autopilot.demo("careless", 9)
+	game.start_mission(10)
+	game.autopilot = Autopilot.demo("careless", 10)
 	assert_true(_run_until(MainScript.State.DOOM, 60.0))
 	assert_eq(game._cause.kind, "radweg")
 	assert_eq(game._cause.entry.id, "radrennen")
@@ -358,8 +359,8 @@ func test_onto_the_radweg_without_looking_brings_a_bike_race() -> void:
 
 
 func test_a_careful_child_waits_for_the_bike_and_feeds_the_ducks() -> void:
-	game.start_mission(9)
-	game.autopilot = Autopilot.demo("careful", 9)
+	game.start_mission(10)
+	game.autopilot = Autopilot.demo("careful", 10)
 	game.autopilot.check = game._may_cross
 	var t := 0.0
 	while t < 60.0 and game.player.position.z < 163.5:
@@ -374,5 +375,48 @@ func test_a_careful_child_waits_for_the_bike_and_feeds_the_ducks() -> void:
 			passed_first = not is_instance_valid(b) or b.position.x > TownMap.GATE_X
 			assert_true(passed_first, "the bike went by before the child stepped on")
 	assert_eq(game.knocks, 0)
-	assert_eq(game.mission, 10, "on to the way home")
+	assert_eq(game.mission, 11, "on to the way home")
 	assert_ne(game.town.ducks.fed_at, Vector2.INF, "the ducks come for the bread")
+
+
+func test_a_careful_child_waits_for_the_blinking_car() -> void:
+	game.start_mission(6)
+	game.autopilot = Autopilot.demo("careful", 6)
+	game.autopilot.check = game._may_cross
+	assert_true(_run_until(MainScript.State.PLAY, 3.0))
+	var blinked := 0
+	var passed := [0]
+	game.abbieger.passed.connect(func(): passed[0] += 1)
+	var t := 0.0
+	while t < 120.0 and game.state == MainScript.State.PLAY:
+		game.tick(DT)
+		t += DT
+		if game.abbieger.coming() and game.abbieger.car.blink != 0:
+			blinked |= 1 << (game.abbieger.dir + 1)
+		if game.abbieger.side and game.abbieger.side.contains(game.player.position):
+			assert_false(game.abbieger.coming(), "never on the side street while it comes")
+	assert_eq(blinked, 0b101, "it came blinking both ways: from the east, then from the west")
+	assert_eq(passed[0], 2, "and turned in before the child went, both times")
+	assert_eq(game.knocks, 0)
+	assert_eq(game.mission, 7, "back at Paul's: on to the ice cream")
+
+
+func test_going_while_the_car_blinks() -> void:
+	game.start_mission(6)
+	game.autopilot = Autopilot.demo("impatient", 6)
+	game.autopilot.check = game._may_cross
+	assert_true(_run_until(MainScript.State.DOOM, 60.0))
+	assert_eq(game._cause.kind, "abbieger")
+	assert_eq(game._cause.road.name, "Spielplatzweg")
+	assert_null(game.abbieger.car, "the car went up in a puff")
+	var start: Vector3 = game.punisher.vehicle.position
+	assert_gt(start.z, 120.25, "it comes along the Schulstraße")
+	assert_true(_run_until(MainScript.State.FLYING, 10.0), "round the corner and into the child")
+	var heading: Vector3 = game.punisher.heading()
+	assert_lt(heading.x, -0.3, "it came from the east")
+	assert_lt(heading.z, -0.3, "and turned into the side street")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+	game.confirm()
+	assert_almost_eq(game.player.position.x, 56.4, 0.5, "back at the corner")
+	game.tick(DT)
+	assert_eq(game.abbieger.state, Abbieger.State.COMING, "and here comes the next one")

@@ -1,7 +1,8 @@
 class_name Traffic
 extends Node3D
 ## Right-hand traffic. A few cars potter through the quiet streets at 30, turning at the junctions
-## and taking turns to cross them; on the Hauptstraße four lanes of cars and lorries rush past at 50.
+## and taking turns to cross them, blinking before they turn; on the Hauptstraße four lanes of cars
+## and lorries rush past at 50.
 ## The Schulstraße has more cars than the side streets, at 40, and they stop at its zebra crossing
 ## and its pedestrian light (Signals). Cyclists ride both ways along the Radweg in the park and ring
 ## at a child waiting at its edge.
@@ -190,7 +191,7 @@ func _spawn_main(d: int, lane: int, s: float) -> void:
 	c.leaving = true
 
 
-func _spawn_residential(r: Road, d: int, s: float) -> void:
+func _spawn_residential(r: Road, d: int, s: float, turn := 0) -> Car:
 	var model: String = Car.MODELS[rng.randi() % Car.MODELS.size()]
 	var p := r.point(s, r.lane_offset(d), TownMap.ROAD_Y)
 	var temper := rng.randf_range(-0.8, 0.6)
@@ -199,7 +200,30 @@ func _spawn_residential(r: Road, d: int, s: float) -> void:
 	c.plan_road = r
 	c.plan_dir = d
 	c.plan_s = s
+	c.want_turn = turn
 	_extend(c)
+	return c
+
+
+## A car along r from s, driving way d, that turns at the next junction onto the other street, way
+## `turn` along it; after that it drives on like any other.
+func send_turning(r: Road, d: int, s: float, turn: int) -> Car:
+	return _spawn_residential(r, d, s, turn)
+
+
+## The car that will soonest drive over the line across r at s (along it), within reach metres of
+## its route, or null: one coming along r, or one turning into it.
+func crossing_soon(r: Road, s: float, reach: float) -> Car:
+	var best: Car = null
+	var best_d := reach
+	for c in cars + blockers:
+		if c.bike:
+			continue
+		var d := c.distance_to(r, s)
+		if d < best_d:
+			best = c
+			best_d = d
+	return best
 
 
 ## A cyclist on the Radweg from s, riding way d to its end.
@@ -317,7 +341,7 @@ func _extend(c: Car) -> void:
 	if beyond > r.from and beyond < r.to:
 		options.append_array([0, 0])  # straight on, twice as likely
 	# off the Schulstraße into the side streets only while they are quiet
-	var may_turn := not (r.is_collector() and _residential_count() >= RESIDENTIAL_CARS)
+	var may_turn := c.want_turn != 0 or not (r.is_collector() and _residential_count() >= RESIDENTIAL_CARS)
 	for od in [1, -1]:
 		var exit_s: float = r.centre + od * (r.width * 0.5 + 2.0)
 		var quiet: bool = other.is_collector() and od == quiet_lane
@@ -327,20 +351,25 @@ func _extend(c: Car) -> void:
 		c.leaving = true
 		return
 	var pick: int = options[rng.randi() % options.size()]
+	if c.want_turn != 0 and c.want_turn in options:
+		pick = c.want_turn
+	c.want_turn = 0
 	var entry := r.point(next.s - d * half, lane, TownMap.ROAD_Y)
 	if pick == 0:
 		c.add_point(entry, c.cruise, j + 1)
 		c.plan_s = next.s + d * half
 		c.add_point(r.point(c.plan_s, lane, TownMap.ROAD_Y), c.cruise, -(j + 1))
 		return
-	c.add_point(entry, TURN_SPEED, j + 1)
+	# right or left, seen from the driver
+	var side := -int(signf((r.axis() * d).cross(other.axis() * pick).y))
+	c.add_point(entry, TURN_SPEED, j + 1, 0.0, side)
 	var exit_s: float = r.centre + pick * r.width * 0.5
 	var exit := other.point(exit_s, other.lane_offset(pick), TownMap.ROAD_Y)
 	var corner := Vector3(exit.x, TownMap.ROAD_Y, entry.z) if r.along_x else Vector3(entry.x, TownMap.ROAD_Y, exit.z)
 	for i in range(1, 8):
 		var t := i / 8.0
-		c.add_point(entry.lerp(corner, t).lerp(corner.lerp(exit, t), t), TURN_SPEED)
-	c.add_point(exit, TURN_SPEED, -(j + 1), _speed_on(other) + c.temper)
+		c.add_point(entry.lerp(corner, t).lerp(corner.lerp(exit, t), t), TURN_SPEED, 0, 0.0, side)
+	c.add_point(exit, TURN_SPEED, -(j + 1), _speed_on(other) + c.temper, side)
 	c.plan_road = other
 	c.plan_dir = pick
 	c.plan_s = exit_s

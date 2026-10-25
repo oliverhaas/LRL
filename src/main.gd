@@ -21,6 +21,8 @@ const PEEK_SPEED := 1.1  ## between parked cars the child inches forward
 const AUSPARKEN_WARNING := "Das Auto fährt rückwärts raus!\nBleib stehen und warte."
 const RASER_WARNING := "Das Auto hält nicht an!\nBleib stehen und warte."
 const RADWEG_CLEAR := 15.0  ## the autopilot crosses the Radweg while no bike is this close
+const ABBIEGER_WARNING := "Das Auto blinkt: Es biegt hier ab!\nBleib stehen und warte."
+const ABBIEGER_CLEAR := 30.0  ## the autopilot crosses the corner while no car comes this close to it
 
 var state := State.BRIEF
 var map: TownMap
@@ -30,6 +32,7 @@ var traffic: Traffic
 var ausparker: Ausparker
 var pedestrians: Pedestrians
 var raser: Raser
+var abbieger: Abbieger
 var punisher: Punisher
 var knockout: Knockout
 var hud: Hud
@@ -78,6 +81,9 @@ func _ready() -> void:
 	raser = Raser.new(map, traffic)
 	add_child(raser)
 	raser.passed.connect(_on_raser_passed)
+	abbieger = Abbieger.new(map, traffic)
+	add_child(abbieger)
+	abbieger.passed.connect(_on_abbieger_passed)
 	traffic.signals.changed.connect(_on_light)
 	pedestrians.halt = func(p: Vector3) -> bool: return ausparker.blocking() and map.in_driveway_mouth(p, 0.3)
 	punisher = Punisher.new()
@@ -126,6 +132,7 @@ func _brief(i: int, title: String, lines: String, good: bool) -> void:
 	if ausparker.armed:
 		ausparker.reset()
 	raser.arm(missions[i].get("raser", 0))
+	abbieger.arm(missions[i].get("abbieger", ""))
 	_show_goal()
 	state = State.BRIEF
 	player.controls = false
@@ -175,6 +182,8 @@ func _retry() -> void:
 		ausparker.reset()
 	elif _cause.kind == "raser":
 		raser.arm(raser.dir)
+	elif _cause.kind == "abbieger":
+		abbieger.reset()
 	if autopilot:
 		_start_autopilot()
 	_go()
@@ -188,10 +197,14 @@ func _start_autopilot() -> void:
 
 ## For the autopilot: "zebra" once no car is coming to the zebra crossing, "green" on the green man,
 ## "driveway" once the car backing out is off the sidewalk, "raser" once the car running the red is
-## through, "radweg" while no bike is close.
+## through, "radweg" while no bike is close, "abbieger" once the car turning in is round the corner
+## and no other car comes over the crossing soon.
 func _may_cross(what: String) -> bool:
 	if what == "radweg":
 		return traffic.bike_coming(player.position, RADWEG_CLEAR) == null
+	if what == "abbieger":
+		var side := abbieger.side
+		return not abbieger.coming() and traffic.crossing_soon(side, side.along(player.position), ABBIEGER_CLEAR) == null
 	if what == "green":
 		return traffic.signals.walk_ok()
 	if what == "raser":
@@ -218,6 +231,7 @@ func tick(dt: float) -> void:
 		if state == State.PLAY:
 			player.force_look_at(null)
 	raser.tick(dt)
+	abbieger.tick(dt, player.position if state == State.PLAY else null)
 	traffic.tick(dt, player.position if state == State.PLAY or state == State.DOOM else null)
 	ausparker.tick(dt, player.position if state == State.PLAY else null)
 	punisher.tick(dt)
@@ -302,6 +316,9 @@ func _play(dt: float) -> void:
 			elif missions[mission].get("ball", false) and ball.state != Ball.State.HELD:
 				_cause.kind = "ball"
 			return
+		elif abbieger.danger(_crossing, p):
+			_doom_abbieger(across)
+			return
 	elif not _crossing.is_collector() and map.collector.contains(p) or \
 			_crossing.is_collector() and map.crossing_at(p).is_empty():
 		# onto the Schulstraße from a side street, or off the crossing along it
@@ -374,6 +391,10 @@ func _update_hud(p: Vector3) -> void:
 	elif ampel and raser.coming() and traffic.signals.walk_ok() and player.look_dir().dot(raser.from_dir()) > 0.5:
 		hud.warn(RASER_WARNING)
 		hud.show_curb(false, 0, false, "")
+	elif off_road and abbieger.coming() and abbieger.car.blink != 0 and abbieger.at_corner(p) and \
+			player.look_dir().dot(abbieger.toward(p)) > 0.5:
+		hud.warn(ABBIEGER_WARNING)
+		hud.show_curb(false, 0, false, "")
 	elif off_road and _curb_road.is_main():
 		hud.warn(MAIN_WARNING)
 		hud.show_curb(false, 0, false, "")
@@ -424,6 +445,7 @@ func _check_goal(p: Vector3) -> void:
 		town.ducks.feed(p)
 		sfx.play("quack", -2.0)
 	goal += 1
+	abbieger.reset()
 	if goal < missions[mission].goals.size():
 		sfx.play("tick_3", -4.0)
 		_show_goal()
@@ -508,6 +530,26 @@ func _doom_raser(across: Vector3) -> void:
 		"from": _last_off_road}
 
 
+## Stepped into the side street while the car turning into it was close: it vanishes, and round the
+## corner, along its way, comes something else.
+func _doom_abbieger(across: Vector3) -> void:
+	var e := Punisher.find(Args.value("punish"))
+	if e.is_empty() or e.has("count"):
+		e = punisher.pick()
+	var p := player.position
+	var side_dir := abbieger.toward(p)
+	var route := abbieger.route(p)
+	abbieger.vanish()
+	_summon(e, side_dir, Punisher.SPAWN_DIST, 28.0, false, route)
+	_cause = {"kind": "abbieger", "entry": e, "side_dir": side_dir, "road": _crossing, "across": across,
+		"from": _last_off_road}
+
+
+func _on_abbieger_passed() -> void:
+	if state == State.PLAY and abbieger.at_corner(player.position):
+		hud.hint("Jetzt ist es vorbei. Nochmal: links, rechts, links!", 3.0)
+
+
 func _on_light(light: Signals.Light) -> void:
 	if light == Signals.Light.WALK and raser.dir != 0 and state == State.PLAY and \
 			_at_crossing.get("kind", "") == "ampel":
@@ -519,11 +561,12 @@ func _on_raser_passed() -> void:
 		hud.hint("Der war viel zu schnell! Jetzt stehen alle.", 3.0)
 
 
-func _summon(e: Dictionary, side_dir: Vector3, dist: float, clear_reach: float, backwards := false) -> void:
+func _summon(e: Dictionary, side_dir: Vector3, dist: float, clear_reach: float, backwards := false,
+		route: Array[Vector3] = []) -> void:
 	state = State.DOOM
 	player.controls = false
 	_watching_ball = false
-	var v := punisher.spawn(e, player.position, side_dir, dist, _crossing, backwards)
+	var v := punisher.spawn(e, player.position, side_dir, dist, _crossing, backwards, route)
 	traffic.make_way(player.position, clear_reach)
 	punisher.target = player
 	player.force_look_at(v)
@@ -534,6 +577,8 @@ func _summon(e: Dictionary, side_dir: Vector3, dist: float, clear_reach: float, 
 
 
 func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
+	if _cause.kind == "abbieger":
+		_cause.side_dir = -punisher.heading()  # round the corner it came from somewhere else
 	var side_dir: Vector3 = _cause.side_dir
 	var words := ["HIER NIE!", "Nimm die Brücke"]
 	if _cause.kind == "punish":
@@ -552,6 +597,8 @@ func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
 		words = ["AUCH BEI GRÜN!", "Erst gucken, dann gehen"]
 	elif _cause.kind == "radweg":
 		words = ["LINKS!" if _cause.side == "left" else "RECHTS!", "Auch am Radweg gucken"]
+	elif _cause.kind == "abbieger":
+		words = ["ABBIEGER!", "Auf den Blinker achten"]
 	_knock(-side_dir, e.speed, side_dir, words, _cause.kind == "main")
 
 
@@ -629,6 +676,9 @@ func _lesson() -> void:
 		elif _cause.kind == "raser":
 			lines = "Grün war an, aber ein Auto hielt nicht an.\nUnd statt dem Auto kam %s!" % name_text
 			rule = "Auch bei Grün: erst gucken!\nGeh erst, wenn alle Autos stehen."
+		elif _cause.kind == "abbieger":
+			lines = "Das Auto hat geblinkt: Es wollte abbiegen,\ngenau in deine Straße. Und um die Ecke kam %s!" % name_text
+			rule = "Blinkt ein Auto? Es biegt vielleicht ab!\nWarte, bis es vorbei ist."
 		elif _cause.kind == "radweg":
 			var word := "links" if _cause.side == "left" else "rechts"
 			lines = "Am Radweg hast du nicht nach %s geguckt.\nUnd schon kam %s von %s." % [word, name_text, word]
@@ -648,7 +698,7 @@ func _win() -> void:
 	state = State.WIN
 	player.controls = false
 	hud.show_play(false)
-	var lines := "Brötchen, Ball, Bonbons, Geschenk, Eis, Oma,\nTurnbeutel, Enten und Brief: alles geschafft\nund heil wieder zu Hause."
+	var lines := "Brötchen, Ball, Bonbons, Geschenk, Kerzen, Eis, Oma,\nTurnbeutel, Enten und Brief: alles geschafft\nund heil wieder zu Hause."
 	if knocks > 0:
 		lines += "\n\nUnterwegs umgefahren: %d-mal" % knocks
 	hud.show_card("Geschafft!", lines, "Links, rechts, links: du kannst das!", "Enter oder A: Nochmal", true)

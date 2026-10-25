@@ -5,7 +5,8 @@ extends RefCounted
 ## the goal panel. "ball": Mats kicks his ball onto the street when the errand starts. "ausparken":
 ## Paul's dad backs his car out of the driveway when the child comes along. "raser": the way (+1
 ## east, -1 west) a car comes that runs the red at the pedestrian light. A goal with "ducks" feeds
-## the ducks on the pond.
+## the ducks on the pond. "abbieger": the side street a car turns into, at the corner the child
+## crosses it.
 
 
 static func all(map: TownMap) -> Array:
@@ -75,6 +76,18 @@ static func all(map: TownMap) -> Array:
 			"ausparken": true,
 			"goals": [{"pos": s.paul.door, "text": "Zu Paul"}],
 			"done": "Paul freut sich riesig über das Geschenk!",
+		},
+		{
+			"title": "Kerzen holen",
+			"start": "paul",
+			"lines": "Pauls Mama hat keine Kerzen für den Kuchen!\nHol welche am Kiosk, Ecke Spielplatzweg.",
+			"rule": "An der Ecke biegen Autos ab!\nBlinkt eins, warte, bis es vorbei ist.",
+			"abbieger": "Spielplatzweg",
+			"goals": [
+				{"pos": s.kiosk.door, "text": "Zum Kiosk"},
+				{"pos": s.paul.door, "text": "Zurück zu Paul"},
+			],
+			"done": "Acht Kerzen! Paul pustet alle auf einmal aus.",
 		},
 		{
 			"title": "Eis essen",

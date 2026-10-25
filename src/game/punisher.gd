@@ -3,7 +3,8 @@ extends Node3D
 ## Step onto the road without looking and something ridiculous appears out of thin air on the side you
 ## didn't check, in a puff of smoke, and comes straight for you. It always gets you, then stops dead
 ## and stays, so the wide shot shows what it was. Set foot on the Hauptstraße and a whole herd or
-## convoy comes, across all four lanes; on the Radweg a whole bike race.
+## convoy comes, across all four lanes; on the Radweg a whole bike race. Given a route, it takes it
+## (round a corner, where a car was about to go) until the player is just ahead.
 
 signal hit(vehicle: Node3D, entry: Dictionary)
 
@@ -59,6 +60,7 @@ var _brake := 0.0
 var _front := 2.0  ## from its centre to its nose, measured from the mesh
 var _last_id := ""
 var _bounce := 0.0
+var _route: Array[Vector3] = []  ## points still to drive through before it heads for the player
 
 
 func _ready() -> void:
@@ -93,9 +95,10 @@ static func find(id: String) -> Dictionary:
 
 ## Makes the vehicle appear `dist` away from player_pos toward side_dir, facing the player (or with
 ## its back to them, `backwards`). On a road it comes in the lane by the kerb, like real traffic;
-## with a "count" in the entry, a crowd follows in the other lanes.
+## with a "count" in the entry, a crowd follows in the other lanes. With a route (two points or
+## more) it appears at the first point instead and drives along it, alone.
 func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_DIST, road: Road = null,
-		backwards := false) -> Node3D:
+		backwards := false, route: Array[Vector3] = []) -> Node3D:
 	clear()
 	entry = e
 	vehicle = Node3D.new()
@@ -106,10 +109,17 @@ func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_
 	vehicle.add_child(model)
 	var y := road.surface() if road else TownMap.ROAD_Y
 	vehicle.position = Vector3(player_pos.x, y, player_pos.z) + side_dir.normalized() * dist
-	if road:
+	if road and route.is_empty():
 		var d := 1 if side_dir.dot(road.axis()) < 0.0 else -1
 		vehicle.position = road.point(road.along(vehicle.position), road.lane_offset(d, road.lanes - 1), y)
 	_dir = -side_dir.normalized()
+	_route = route.duplicate()
+	if _route.size() > 1:
+		vehicle.position = Vector3(_route[0].x, y, _route[0].z)
+		_route.pop_front()
+		_dir = _flat(_route[0] - vehicle.position).normalized()
+	else:
+		_route.clear()
 	vehicle.rotation.y = atan2(_dir.x, _dir.z)
 	_speed = e.speed
 	_done = false
@@ -117,10 +127,15 @@ func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_
 	var box := Town.mesh_aabb(vehicle)
 	for i in 8:
 		_front = maxf(_front, (box.get_endpoint(i) - vehicle.position).dot(_dir))
-	if road and e.has("count"):
+	if road and e.has("count") and _route.is_empty():
 		_crowd(e, road)
 	_puff(vehicle.position)
 	return vehicle
+
+
+## The way it drives (round a corner, the way it drives now).
+func heading() -> Vector3:
+	return _dir
 
 
 func _model(e: Dictionary, path: String) -> Node3D:
@@ -187,20 +202,52 @@ func tick(dt: float) -> void:
 			var m := vehicle.get_child(i) as Node3D
 			m.position.y = absf(sin(_bounce + i * 1.3)) * 0.35 * k
 	if not _done and target:
-		var to := target.global_position - vehicle.position
-		to.y = 0.0
-		# keep coming along the street in its lane, and swerve onto the player only at the end
+		var to := _flat(target.global_position - vehicle.position)
+		if not _route.is_empty():
+			var ahead := to.dot(_dir)
+			if ahead > 0.0 and ahead < SWERVE_DIST and (to - _dir * ahead).length() < 1.0:
+				_route.clear()  # the player is just ahead: the usual swerve does the rest
 		var along := to.dot(_dir)
 		var side := to - _dir * along
-		var near := clampf(1.0 - (along - _front) / SWERVE_DIST, 0.0, 1.0)
-		vehicle.position += side * minf(1.0, dt * 9.0 * near)
-		if along < _front + 0.9:
+		if _route.is_empty():
+			# keep coming along the street in its lane, and swerve onto the player only at the end
+			var near := clampf(1.0 - (along - _front) / SWERVE_DIST, 0.0, 1.0)
+			vehicle.position += side * minf(1.0, dt * 9.0 * near)
+		if along < _front + 0.9 and (_route.is_empty() or side.length() < 1.0):
 			_done = true
+			_route.clear()
 			_brake = _speed * _speed / (2.0 * STOP_DIST)
 			hit.emit(vehicle, entry)
 	if _done:
 		_speed = maxf(0.0, _speed - _brake * dt)
-	vehicle.position += _dir * _speed * dt
+	if _route.is_empty():
+		vehicle.position += _dir * _speed * dt
+	else:
+		_follow(_speed * dt)
+	vehicle.rotation.y = lerp_angle(vehicle.rotation.y, atan2(_dir.x, _dir.z), 1.0 - exp(-dt * 12.0))
+
+
+## Drives step metres along the route; at its end it turns straight toward the player.
+func _follow(step: float) -> void:
+	while step > 0.0 and not _route.is_empty():
+		var to := _flat(_route[0] - vehicle.position)
+		var l := to.length()
+		if l > step:
+			_dir = to / l
+			vehicle.position += _dir * step
+			return
+		vehicle.position += to
+		step -= l
+		_route.pop_front()
+	if target:
+		var to := _flat(target.global_position - vehicle.position)
+		if to.length() > 0.01:
+			_dir = to.normalized()
+	vehicle.position += _dir * step
+
+
+static func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
 
 
 func _puff(at: Vector3) -> void:

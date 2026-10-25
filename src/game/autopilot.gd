@@ -2,7 +2,7 @@ class_name Autopilot
 extends RefCounted
 ## Scripted walking for demos, screenshots and tests. Each step sets a move and/or a yaw and lasts for
 ## some seconds, walks to a point (within "near", default 0.4 m), or waits until `check` says it may
-## go on ("zebra", "green", "driveway", "raser", "radweg"). A wait with "relook" (the yaw across the
+## go on ("zebra", "green", "driveway", "raser", "radweg", "abbieger"). A wait with "relook" (the yaw across the
 ## street) that took longer than RELOOK_SEC looks left, right, left again and waits again, so the
 ## looks are fresh when it goes.
 
@@ -28,6 +28,13 @@ const ROUTES := [
 	[{"to": Vector3(-4.3, Y, 63.5)}, {"to": Vector3(-8.0, Y, 64.4)}, {"look": PI}, {"to": Vector3(-8.0, Y, 71.6)},
 		{"to": Vector3(-4.3, Y, 72.5)}, {"to": Vector3(-4.3, Y, 84.4)}, {"wait": "driveway", "yaw": PI},
 		{"to": Vector3(-4.5, Y, 98.0)}],
+	[{"to": Vector3(-3.6, Y, 110.0)}, {"look": -PI / 2}, {"to": Vector3(4.3, Y, 110.0)},
+		{"to": Vector3(4.3, Y, 118.6)}, {"to": Vector3(56.4, Y, 118.6)}, {"wait": "abbieger", "yaw": -PI / 2},
+		{"look": -PI / 2}, {"wait": "abbieger", "yaw": -PI / 2, "relook": -PI / 2}, {"to": Vector3(63.6, Y, 118.6)},
+		{"to": Vector3(73.2, Y, 118.35)}, {"to": Vector3(63.6, Y, 118.6)}, {"wait": "abbieger", "yaw": PI / 2},
+		{"look": PI / 2}, {"wait": "abbieger", "yaw": PI / 2, "relook": PI / 2}, {"to": Vector3(56.4, Y, 118.6)},
+		{"to": Vector3(4.3, Y, 118.6)}, {"to": Vector3(3.6, Y, 110.0)}, {"look": PI / 2},
+		{"to": Vector3(-3.6, Y, 110.0)}, {"to": Vector3(-4.5, Y, 98.0)}],
 	[{"to": Vector3(-3.6, Y, 110.0)}, {"look": -PI / 2}, {"to": Vector3(4.3, Y, 110.0)},
 		{"to": Vector3(4.3, Y, 118.6)}, {"to": Vector3(30.0, Y, 118.6)}, {"to": Vector3(30.0, Y, 119.6)},
 		{"wait": "zebra", "yaw": PI}, {"look": PI}, {"wait": "zebra", "yaw": PI}, {"to": Vector3(30.0, Y, 128.6)},
@@ -98,12 +105,13 @@ func tick(player: Player, dt: float) -> void:
 
 ## The autopilot for --demo=<kind> on errand i, or null:
 ## careful walks the route and looks left, right, left at every kerb; careless walks it without
-## looking or waiting; hasty waits for the light but goes at green without looking; glance walks to
-## the first kerb and looks left only; straight just walks ahead.
+## looking or waiting; hasty waits for the light but goes at green without looking; impatient looks
+## at every kerb but never waits; glance walks to the first kerb and looks left only; straight just
+## walks ahead.
 static func demo(kind: String, i: int) -> Autopilot:
 	if kind == "straight":
 		return Autopilot.new([{"move": Vector2(0, 1), "sec": 60.0}])
-	if kind not in ["careful", "careless", "hasty", "glance"]:
+	if kind not in ["careful", "careless", "hasty", "glance", "impatient"]:
 		return null
 	var out := []
 	for node in ROUTES[i]:
@@ -116,7 +124,7 @@ static func demo(kind: String, i: int) -> Autopilot:
 		if kind == "glance":
 			out.append({"yaw": across + LOOK, "sec": 60.0})
 			break
-		if kind == "careful":
+		if kind == "careful" or kind == "impatient":
 			out.append_array(look_steps(across))
 	out.append({"sec": 60.0})
 	return Autopilot.new(out)
