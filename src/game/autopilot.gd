@@ -14,6 +14,8 @@ const ROUTES := [
 	[{"to": Vector3(-3.6, Y, 42.0)}, {"look": -PI / 2}, {"to": Vector3(4.9, Y, 42.0)}],
 	[{"to": Vector3(4.3, Y, 22.5)}, {"to": Vector3(4.3, Y, 20.3)}, {"to": Vector3(8.0, Y, 19.6)}, {"look": 0.0},
 		{"to": Vector3(8.0, Y, 12.0)}, {"to": Vector3(30.0, Y, 11.4)}],
+	[{"sec": 4.0}, {"to": Vector3(30.6, Y, 12.4)}, {"look": PI}, {"to": Vector3(30.8, Y, 20.2)},
+		{"to": Vector3(30.6, Y, 19.6)}, {"yaw": 0.0, "sec": 1.2}, {"look": 0.0}, {"to": Vector3(30.0, Y, 11.4)}],
 	[{"to": Vector3(4.3, Y, 11.8)}, {"to": Vector3(4.3, Y, -30.5)}, {"to": Vector3(20.0, Y, -32.5)}, {"look": 0.0},
 		{"to": Vector3(20.0, Y, -40.5)}, {"to": Vector3(20.0, Y, -82.5)}, {"to": Vector3(-6.0, Y, -89.0)}],
 	[{"to": Vector3(20.0, Y, -82.5)}, {"to": Vector3(20.0, Y, -39.6)}, {"look": PI}, {"to": Vector3(20.0, Y, -31.8)},

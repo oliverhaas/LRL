@@ -2,7 +2,7 @@ extends GutTest
 ## The whole game driven by the autopilot, without traffic: careless gets knocked over and taught,
 ## careful runs every errand, the Hauptstraße always ends badly and the bridge is the way over. The
 ## Schulstraße only at the zebra (after looking) or at the light on green. Between parked cars,
-## looking counts only from their edge.
+## looking counts only from their edge. Mats's ball rolls onto the street: never run after it.
 
 const MainScene := preload("res://src/main.tscn")
 const MainScript := preload("res://src/main.gd")
@@ -228,3 +228,26 @@ func test_a_passing_car_misses_the_child_at_the_edge() -> void:
 		game.tick(DT)
 	assert_eq(game.state, MainScript.State.PLAY, "the car passes the child at the edge")
 	game.traffic.cars.clear()
+
+
+func test_mats_kicks_the_ball_over_the_street() -> void:
+	game.start_mission(2)
+	game.confirm()
+	assert_eq(game.ball.state, Ball.State.ROLLING)
+	var t := 0.0
+	while t < 6.0:
+		game.tick(DT)
+		t += DT
+	assert_eq(game.ball.state, Ball.State.LYING)
+	assert_almost_eq(game.ball.position.z, Ball.REST.z, 0.01, "on the far sidewalk")
+	assert_eq(game.state, MainScript.State.PLAY, "it did not hit the child at the gate")
+
+
+func test_running_after_the_ball() -> void:
+	game.start_mission(2)
+	game.autopilot = Autopilot.demo("careless", 2)
+	assert_true(_run_until(MainScript.State.DOOM, 20.0))
+	assert_eq(game._cause.kind, "ball")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+	game.confirm()
+	assert_eq(game.ball.state, Ball.State.LYING, "the ball still waits across the street")

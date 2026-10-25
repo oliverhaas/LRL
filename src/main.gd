@@ -29,6 +29,7 @@ var hud: Hud
 var sfx: Sfx
 var look := LookCheck.new()
 var autopilot: Autopilot
+var ball: Ball
 var missions: Array
 var mission := 0
 var goal := 0
@@ -41,6 +42,7 @@ var _curb_road: Road  ## the street whose kerb the player is at; the look check 
 var _at_curb := false
 var _at_crossing := {}  ## the crossing over the Schulstraße the player waits at, or {}
 var _blocked := false  ## at the kerb, but parked cars hide the street
+var _watching_ball := false  ## the head follows the rolling ball
 var _crossing: Road  ## the street the player is walking on
 var _last_off_road := Vector3.ZERO
 var _cause := {}
@@ -55,6 +57,8 @@ func _ready() -> void:
 	map = TownMap.new()
 	town = Town.new(map)
 	add_child(town)
+	ball = Ball.new(map)
+	add_child(ball)
 	missions = Missions.all(map)
 	add_child(preload("res://src/world/pedestrians.gd").new(map))
 	traffic = Traffic.new(map)
@@ -99,6 +103,8 @@ func start_mission(i: int) -> void:
 func _brief(i: int, title: String, lines: String, good: bool) -> void:
 	mission = i
 	goal = 0
+	if ball.state != Ball.State.READY:
+		ball.reset()
 	_show_goal()
 	state = State.BRIEF
 	player.controls = false
@@ -117,6 +123,7 @@ func _respawn(pos: Vector3, yaw: float) -> void:
 	player.place(pos, yaw)
 	player.force_look_at(null)
 	player.camera.current = true
+	ball.visible = true
 	look.reset()
 	_curb_road = null
 	_crossing = null
@@ -130,6 +137,12 @@ func _go() -> void:
 	player.controls = true
 	hud.hide_card()
 	hud.show_play(true)
+	if missions[mission].get("ball", false) and ball.state == Ball.State.READY:
+		ball.kick()
+		town.playground.kick()
+		player.force_look_at(ball, 0.0)
+		_watching_ball = true
+		hud.hint("Oh nein, der Ball rollt auf die Straße!", 3.5)
 
 
 ## Back to the kerb where it went wrong, facing the street.
@@ -166,6 +179,11 @@ func tick(dt: float) -> void:
 	if autopilot and state == State.PLAY:
 		autopilot.tick(player, dt)
 	player.tick(dt)
+	ball.tick(dt)
+	if _watching_ball and ball.state != Ball.State.ROLLING:
+		_watching_ball = false
+		if state == State.PLAY:
+			player.force_look_at(null)
 	traffic.tick(dt, player.position if state == State.PLAY or state == State.DOOM else null)
 	punisher.tick(dt)
 	knockout.tick(dt)
@@ -239,6 +257,8 @@ func _play(dt: float) -> void:
 			_doom(look.missing_side(), look.progress(), across)
 			if not map.parking_at(_last_off_road).is_empty():
 				_cause.kind = "parked"
+			elif missions[mission].get("ball", false) and ball.state != Ball.State.HELD:
+				_cause.kind = "ball"
 			return
 	elif not _crossing.is_collector() and map.collector.contains(p) or \
 			_crossing.is_collector() and map.crossing_at(p).is_empty():
@@ -344,10 +364,14 @@ func _show_goal() -> void:
 
 func _check_goal(p: Vector3) -> void:
 	var g := _goal()
+	if g.get("ball", false) and ball.state != Ball.State.LYING:
+		return
 	var reached := player.on_bridge if g.get("bridge", false) else \
 		not player.on_bridge and Vector2(p.x - g.pos.x, p.z - g.pos.z).length() < 1.0
 	if not reached:
 		return
+	if g.get("ball", false):
+		ball.hold(player.camera)
 	goal += 1
 	if goal < missions[mission].goals.size():
 		sfx.play("tick_3", -4.0)
@@ -399,6 +423,7 @@ func _doom_main(across: Vector3) -> void:
 func _summon(e: Dictionary, side_dir: Vector3, dist: float, clear_reach: float) -> void:
 	state = State.DOOM
 	player.controls = false
+	_watching_ball = false
 	var v := punisher.spawn(e, player.position, side_dir, dist, _crossing)
 	traffic.make_way(player.position, clear_reach)
 	punisher.target = player
@@ -420,6 +445,8 @@ func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
 		words = ["ROT!", "Bei Rot bleibst du stehen"]
 	elif _cause.kind == "parked":
 		words = ["VERDECKT!", "Erst vor bis zur Kante"]
+	elif _cause.kind == "ball":
+		words = ["DER BALL!", "Nie hinterherrennen"]
 	_knock(-side_dir, e.speed, side_dir, words, _cause.kind == "main")
 
 
@@ -439,6 +466,8 @@ func _knock(push_dir: Vector3, speed: float, came_from: Vector3, words: Array, b
 	player.force_look_at(null)
 	player.controls = false
 	knockout.start(player, push_dir, speed, came_from, words, _cause.road, _cause.across, big)
+	if ball.state == Ball.State.HELD:
+		ball.visible = false  # it would fly along with the camera
 	hud.show_play(false)
 	hud.bam()
 	sfx.play("crash")
@@ -479,6 +508,9 @@ func _lesson() -> void:
 		elif _cause.kind == "parked":
 			lines = "Hinter den Autos hast du nichts gesehen.\nUnd %s hat dich nicht gesehen." % name_text
 			rule = "Parkende Autos? Erst vor bis zur Kante.\nDann links, rechts, links!"
+		elif _cause.kind == "ball":
+			lines = "Du bist einfach dem Ball hinterhergerannt.\nUnd schon kam %s." % name_text
+			rule = "Ball auf der Straße? Stehen bleiben!\nErst links, rechts, links. Dann holen."
 		else:
 			var word := "links" if _cause.side == "left" else "rechts"
 			if _cause.side == "left" and _cause.step == 2:
@@ -494,7 +526,7 @@ func _win() -> void:
 	state = State.WIN
 	player.controls = false
 	hud.show_play(false)
-	var lines := "Brötchen, Spielplatz, Bonbons, Eis und Oma:\nalles geschafft und heil wieder zu Hause."
+	var lines := "Brötchen, Ball, Bonbons, Eis, Oma und Brief:\nalles geschafft und heil wieder zu Hause."
 	if knocks > 0:
 		lines += "\n\nUnterwegs umgefahren: %d-mal" % knocks
 	hud.show_card("Geschafft!", lines, "Links, rechts, links: du kannst das!", "Enter oder A: Nochmal", true)

@@ -1,8 +1,8 @@
 class_name Missions
 extends RefCounted
 ## The errands of the day, in order. Each starts at a door and ends at another; on the way there may
-## be a stop first (onto the footbridge, to a crossing). The texts are for the cards and the goal
-## panel.
+## be a stop first (onto the footbridge, to a crossing, to the ball). The texts are for the cards and
+## the goal panel. "ball": Mats kicks his ball onto the street when the errand starts.
 
 
 static func all(map: TownMap) -> Array:
@@ -29,6 +29,18 @@ static func all(map: TownMap) -> Array:
 			"rule": "Jede Straße ist neu: wieder links, rechts, links!",
 			"goals": [{"pos": s.spielplatz.door, "text": "Zum Spielplatz"}],
 			"done": "Mats freut sich!",
+		},
+		{
+			"title": "Ball spielen",
+			"start": "spielplatz",
+			"lines": "Mats will mit dir Ball spielen.\nAber Mats schießt ganz schön doll ...",
+			"rule": "Ball auf der Straße? Stehen bleiben!\nErst links, rechts, links. Dann holen.",
+			"ball": true,
+			"goals": [
+				{"pos": Ball.REST, "text": "Hol den Ball", "ball": true},
+				{"pos": s.spielplatz.door, "text": "Zurück zu Mats"},
+			],
+			"done": "Danke! Jetzt spielt Mats lieber im Sandkasten.",
 		},
 		{
 			"title": "Bonbons kaufen",

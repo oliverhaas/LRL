@@ -93,3 +93,9 @@ func test_parked_cars_on_the_birkenweg() -> void:
 	assert_true(map.peeking(Vector3(-30, 0, 70.6)), "out at the edge")
 	assert_false(map.sight_blocked(Vector3(-30, 0, 70.6)))
 	assert_false(map.sight_blocked(Vector3(-4.3, 0, 71.4)), "no cars at the corner")
+
+
+func test_the_ball_comes_to_rest_on_the_far_sidewalk() -> void:
+	assert_true(map.is_free(Ball.REST))
+	assert_null(map.road_at(Ball.REST), "off the street")
+	assert_eq(map.road_at(Ball.REST + Vector3(0, 0, -3)).name, "Ahornweg", "across the Ahornweg")

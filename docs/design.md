@@ -62,7 +62,7 @@ and children want to see it again.
 - On the south side of the Birkenweg, between the Gartenstraße and the west street, cars park half
   on the kerb, bumper to bumper. Opposite stands a yellow mailbox. There is one gap, wide enough
   for a child, right in front of it; no lamps and no driveways along the row.
-- Errand 7 (Ab nach Hause) now first takes Oma's letter to the mailbox. The child steps into the
+- Errand 8 (Ab nach Hause) now first takes Oma's letter to the mailbox. The child steps into the
   gap and sees nothing but cars: looking there does not count, and what was looked before is
   forgotten. The HUD says "Die Autos verdecken die Sicht! Geh vor bis zur Kante." Between the cars
   the child walks slowly, so it can stop where the cars end.
@@ -72,8 +72,20 @@ and children want to see it again.
 - Stepping out from behind the cars without that is "VERDECKT!": the punisher did not see you
   either.
 
+## Part 5: the ball
+
+- A new errand 3, Ball spielen, starts at the playground gate. Mats wants to play, and when the
+  child is ready he kicks his beach ball: it shoots past the child, out of the gate, over the
+  Ahornweg and stops on the far sidewalk. The head follows the ball until it lies still; the child
+  can already walk meanwhile.
+- Running after it is "DER BALL!": the punisher comes from the left, as on any unchecked kerb.
+  The lesson: "Ball auf der Straße? Stehen bleiben! Erst links, rechts, links. Dann holen."
+- Done right, the child stops at the kerb, looks, crosses, picks the ball up (it then sits low in
+  the right of the view) and brings it back over the same street, looking again. Mats then plays
+  in the sandpit instead.
+- Knocked over, the child is back at the kerb and the ball still waits across the street.
+
 ## Later lessons (ideas)
 
 - Traffic lights: the car that runs a late amber.
-- A ball rolls into the street.
 - A car backs out of a driveway.

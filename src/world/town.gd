@@ -24,6 +24,7 @@ const Y := TownMap.SIDEWALK_Y
 const RY := TownMap.ROAD_Y
 
 var map: TownMap
+var playground: Node3D  ## Mats kicks his ball from here
 
 var _rng := RandomNumberGenerator.new()
 var _cache := {}
@@ -57,7 +58,7 @@ func _ready() -> void:
 	_far_away()
 	var bridge := preload("res://src/world/bridge_model.gd").new()
 	add_child(bridge)
-	var playground := preload("res://src/world/playground.gd").new()
+	playground = preload("res://src/world/playground.gd").new()
 	add_child(playground)
 	_flush()
 

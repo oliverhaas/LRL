@@ -28,6 +28,7 @@ var auto_yaw: Variant = null
 var speed_cap := INF
 
 var _look_target: Variant = null
+var _look_height := 1.4
 var _bob := 0.0
 var _speed := 0.0
 var _step_phase := 0.0
@@ -59,8 +60,11 @@ func look_dir() -> Vector3:
 
 
 ## Turns the head toward a moving target (a Node3D) until cleared with null.
-func force_look_at(target: Variant) -> void:
+## Turns the head to follow target (looking at this height above it) until called with null. With
+## controls on, the walker can still walk.
+func force_look_at(target: Variant, height := 1.4) -> void:
 	_look_target = target
+	_look_height = height
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -75,7 +79,7 @@ func tick(dt: float) -> void:
 	var move := Vector2.ZERO
 	var running := false
 	if _look_target != null and is_instance_valid(_look_target):
-		var to: Vector3 = (_look_target as Node3D).global_position + Vector3(0, 1.4, 0) - camera.global_position
+		var to: Vector3 = (_look_target as Node3D).global_position + Vector3(0, _look_height, 0) - camera.global_position
 		var want := atan2(-to.x, -to.z)
 		yaw = lerp_angle(yaw, want, 1.0 - exp(-dt * 9.0))
 		var want_pitch := atan2(to.y, Vector2(to.x, to.z).length())
@@ -87,6 +91,7 @@ func tick(dt: float) -> void:
 			var look := Vector2(Input.get_axis("look_left", "look_right"), Input.get_axis("look_up", "look_down"))
 			yaw -= (look.x * STICK_TURN + Input.get_axis("turn_left", "turn_right") * KEY_TURN) * dt
 			pitch = clampf(pitch - look.y * STICK_TURN * 0.6 * dt, -1.2, 1.2)
+	if controls:
 		if auto_move != null:
 			move = auto_move
 		else:

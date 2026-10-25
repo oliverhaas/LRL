@@ -22,7 +22,11 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 - `src/world/town_map.gd`: the town as data (roads, junctions, lots, hedges, bridge, errand spots)
   and every walkable-area question. `road.gd` is one street. `town.gd` builds the visible town from
   the map (MultiMesh batches); playground, bridge model, shop fronts, facades, beacon, pedestrians.
+  `ball.gd` is Mats's ball: kicked on `_go()` of an errand with `"ball": true`, rolls along
+  `Ball.PATH`, lies at `Ball.REST`; a goal with `"ball": true` waits for it to lie there and picks
+  it up (it then rides on the camera).
 - `src/player/player.gd`: first-person walker without physics; `map.walk()` keeps it out of lots.
+  `force_look_at(node, height)` turns the head to a node (null lets go); walking still works.
 - `src/traffic/`: cars follow point paths; `traffic.gd` plans turns at junctions and reserves them.
   `signals.gd` runs the zebra crossing and the pedestrian light on the Schulstraße: it gives cars a
   stop gap (same terms as the gap to the car in front) and builds the light. `signs.gd` (in
@@ -48,7 +52,9 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 - New `class_name` scripts need `~/godot/godot --headless --path . --editor --quit` once before
   headless runs find them.
 - Autopilot look spots must stand within `TownMap.CURB_ZONE` (1.3 m) of the kerb, or looks don't
-  count. Looks turn 1.4 rad, never 90 degrees, so the swing never goes round the back.
+  count. Looks turn 1.4 rad, never 90 degrees, so the swing never goes round the back. If the
+  route arrives at a kerb facing away from the street, add `{"yaw": across, "sec": 1.2}` before
+  the `{"look": across}`: the look swing starts from the current yaw.
 - Kenney scales: road tiles x10 (10 m), buildings x10 with fronts facing -Z, cars x1.35 facing +Z,
   characters x1.9 (child) to x2.6 (adult). The elephant needs x0.0167 and yaw 90.
 - Kenney colour maps are warmed; regenerate with `tools/warm_palettes.py` from `tools/palettes/`.

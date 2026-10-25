@@ -1,6 +1,6 @@
 extends Node3D
 ## The playground behind the Ahornweg: a green fence with a gate, sand, a giant slide, swings that
-## swing, a seesaw that rocks, a roundabout that turns, and Mats waiting at the gate.
+## swing, a seesaw that rocks, a roundabout that turns, and Mats waiting at the gate with his ball.
 
 const R := TownMap.PLAYGROUND
 const Y := TownMap.SIDEWALK_Y
@@ -10,6 +10,7 @@ var _t := 0.0
 var _swings: Array[Node3D] = []
 var _seesaw: Node3D
 var _spinner: Node3D
+var _mats: AnimationPlayer
 
 
 func _ready() -> void:
@@ -239,8 +240,15 @@ func _friend() -> void:
 	add_child(n)
 	var players := n.find_children("*", "AnimationPlayer", true, false)
 	if players.size() > 0:
-		var ap: AnimationPlayer = players[0]
-		var anim := ap.get_animation("emote-yes")
+		_mats = players[0]
+		var anim := _mats.get_animation("emote-yes")
 		if anim:
 			anim.loop_mode = Animation.LOOP_LINEAR
-			ap.play("emote-yes")
+			_mats.play("emote-yes")
+
+
+## Mats kicks the ball, then goes back to waving.
+func kick() -> void:
+	if _mats and _mats.has_animation("attack-kick-right"):
+		_mats.play("attack-kick-right")
+		_mats.queue("emote-yes")

@@ -176,7 +176,10 @@ func _make_marker(words: Array) -> Node3D:
 	label.outline_modulate = Color(0.25, 0.05, 0.05)
 	label.outline_size = 40
 	label.no_depth_test = true
-	label.position = Vector3(0, 2.6, 0.5)
+	# Both labels hang from one point and are pushed apart in screen space: seen from high above,
+	# a gap along world Y shrinks to nothing and the lines overlap.
+	label.position = Vector3(0, 1.9, 0.5)
+	label.offset = Vector2(0, 80)
 	root.add_child(label)
 	var small := Label3D.new()
 	small.text = words[1]
@@ -187,7 +190,8 @@ func _make_marker(words: Array) -> Node3D:
 	small.outline_modulate = Color(0.1, 0.1, 0.15)
 	small.outline_size = 24
 	small.no_depth_test = true
-	small.position = Vector3(0, 1.4, 0.5)
+	small.position = Vector3(0, 1.9, 0.5)
+	small.offset = Vector2(0, -45)
 	root.add_child(small)
 	return root
 

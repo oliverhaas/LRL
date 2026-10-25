@@ -1,7 +1,7 @@
 # Links, rechts, links!
 
 A funny traffic-safety game for children, made in Godot 4.6. You are a child in a small German
-town and run errands: rolls from the bakery, the playground, sweets from the candy shop on the
+town and run errands: rolls from the bakery, the playground, Mats's ball that rolls over the street, sweets from the candy shop on the
 square, an ice cream across the Schulstraße, a visit to Oma, a letter to the mailbox and home again. At every kerb of the
 quiet side streets you have to look left, right and left again. The Schulstraße you cross only at
 the zebra crossing (once the cars have stopped) or at the pedestrian light (on green). Between
@@ -28,7 +28,7 @@ banner says what went wrong.
 
 Game arguments (after `--`): `--mute`, `--traffic=0`, `--punish=<id>` to always get one punisher
 (`muellauto`, `feuerwehr`, `paketauto`, `elefant`, `traktor`, `rennauto`, `krankenwagen`; on the
-Hauptstraße `herde`, `konvoi`, `blaulicht`), `--mission=1..7` to start at an errand,
+Hauptstraße `herde`, `konvoi`, `blaulicht`), `--mission=1..8` to start at an errand,
 `--place=x,z,yawdeg` to start somewhere else, `--go` to skip the errand card,
 `--demo=careless|careful|glance|straight` to let the autopilot walk.
 
