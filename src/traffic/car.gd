@@ -89,6 +89,8 @@ func tick(dt: float, leader_gap: float, walker: Variant) -> void:
 	if hit_someone or halted:
 		want = 0.0
 	var rate := BRAKE if want < speed else ACCEL
+	if hit_someone:
+		rate = BRAKE * 3.0  # slams the brakes, so it doesn't roll over the child it just knocked away
 	speed = move_toward(speed, want, rate * dt)
 	position.x += dir * speed * dt
 	for w in _wheels:
