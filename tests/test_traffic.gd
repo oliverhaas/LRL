@@ -1,6 +1,7 @@
 extends GutTest
 ## Cars stay on the streets, don't drive into each other, and brake for a child on the road. On the
-## Schulstraße they stop for a child at the zebra crossing and at a red light.
+## Schulstraße they stop for a child at the zebra crossing and at a red light. Cyclists on the
+## Radweg ring and brake for a child on it, ring at a child at its edge and ride on.
 
 const DT := 1.0 / 30.0
 
@@ -102,3 +103,43 @@ func test_the_button_turns_the_light_green() -> void:
 	for i in 300:
 		traffic.tick(DT, null)
 	assert_eq(s.light, Signals.Light.CARS_GREEN, "back to the cars when nobody waits")
+
+
+func test_a_bike_rings_and_brakes_for_a_child_on_the_radweg() -> void:
+	traffic.enabled = false
+	var b: Car = traffic._spawn_bike(1, TownMap.GATE_X - 25.0)
+	var r := map.radweg
+	var child := r.point(TownMap.GATE_X, r.lane_offset(1), TownMap.SIDEWALK_Y)
+	for i in 300:
+		traffic.tick(DT, child)
+	assert_true(b.honked, "rang its bell")
+	assert_lt(b.speed, 0.3, "stands")
+	assert_lt(b.position.x + b.half_length, child.x, "before the child")
+
+
+func test_a_bike_rings_at_a_child_at_the_edge_and_rides_on() -> void:
+	traffic.enabled = false
+	var b: Car = traffic._spawn_bike(1, TownMap.GATE_X - 25.0)
+	var child := Vector3(TownMap.GATE_X, TownMap.SIDEWALK_Y, map.radweg.centre - 2.0)
+	var slowest := INF
+	for i in 300:
+		traffic.tick(DT, child)
+		slowest = minf(slowest, b.speed)
+	assert_true(b.honked, "rang its bell")
+	assert_gt(slowest, 3.0, "and did not stop")
+	assert_gt(b.position.x, child.x + 5.0, "rode past")
+
+
+func test_bikes_ride_both_ways_and_meet_without_a_crash() -> void:
+	traffic.prefill(Vector3(1000, 0, 1000))
+	var bikes := traffic.cars.filter(func(c): return c.bike)
+	assert_gt(bikes.size(), 4)
+	for i in 900:
+		traffic.tick(DT, null)
+	var ways := {}
+	for c in traffic.cars:
+		if c.bike:
+			assert_true(map.radweg.contains(c.position), "on the Radweg")
+			assert_gt(c.speed, 3.0, "riding, not braking for oncoming bikes")
+			ways[signf(c.heading.x)] = true
+	assert_eq(ways.size(), 2, "both ways")

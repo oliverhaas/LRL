@@ -4,6 +4,7 @@ extends GutTest
 ## Schulstraße only at the zebra (after looking) or at the light on green. Between parked cars,
 ## looking counts only from their edge. Mats's ball rolls onto the street: never run after it. A car
 ## backing out of a driveway: wait until it is gone. A car running the red: at green, still look.
+## The Radweg in the park: look there too, or a bike race comes; wait while bikes are close.
 
 const MainScene := preload("res://src/main.tscn")
 const MainScript := preload("res://src/main.gd")
@@ -338,3 +339,40 @@ func test_the_light_waits_until_the_lane_is_clear() -> void:
 	assert_eq(game.traffic.signals.light, Signals.Light.CARS_AMBER)
 	game.tick(DT)
 	assert_true(game.raser.coming(), "and off it goes")
+
+
+func test_onto_the_radweg_without_looking_brings_a_bike_race() -> void:
+	game.start_mission(9)
+	game.autopilot = Autopilot.demo("careless", 9)
+	assert_true(_run_until(MainScript.State.DOOM, 60.0))
+	assert_eq(game._cause.kind, "radweg")
+	assert_eq(game._cause.entry.id, "radrennen")
+	assert_true(game._cause.road.is_bike())
+	var race: Node3D = game.punisher.vehicle
+	assert_eq(race.get_child_count(), Punisher.RADWEG[0].count, "the whole field")
+	assert_almost_eq(race.position.y, TownMap.BIKE_Y, 0.001, "rides on the Radweg")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+	game.confirm()
+	assert_almost_eq(game.player.position.x, TownMap.GATE_X, 0.3, "back at the Radweg")
+	assert_almost_eq(game.player.position.z, 163.4, 0.5)
+
+
+func test_a_careful_child_waits_for_the_bike_and_feeds_the_ducks() -> void:
+	game.start_mission(9)
+	game.autopilot = Autopilot.demo("careful", 9)
+	game.autopilot.check = game._may_cross
+	var t := 0.0
+	while t < 60.0 and game.player.position.z < 163.5:
+		game.tick(DT)
+		t += DT
+	var b: Car = game.traffic._spawn_bike(1, TownMap.GATE_X - 12.0)
+	var passed_first := false
+	while t < 90.0 and game.state == MainScript.State.PLAY:
+		game.tick(DT)
+		t += DT
+		if game.map.radweg.contains(game.player.position) and not passed_first:
+			passed_first = not is_instance_valid(b) or b.position.x > TownMap.GATE_X
+			assert_true(passed_first, "the bike went by before the child stepped on")
+	assert_eq(game.knocks, 0)
+	assert_eq(game.mission, 10, "on to the way home")
+	assert_ne(game.town.ducks.fed_at, Vector2.INF, "the ducks come for the bread")

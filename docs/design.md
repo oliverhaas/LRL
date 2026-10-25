@@ -116,8 +116,24 @@ and children want to see it again.
   stehen."
 - Knocked over, the child is back at the kerb and the car comes again at the next green.
 
+## Part 8: Radweg im Park
+
+- Behind the school row there is now a Stadtpark: a footpath between two houses (gate with a
+  STADTPARK sign) leads to it. A red two-way Radweg runs across the park from west to east, level
+  with the gravel paths, with the blue bike sign (Zeichen 237) before the crossing. Behind it is a
+  pond with ducks, benches round it and along a second path, flowers and a wood at the far end.
+- Cyclists ride both ways at about 18 km/h. They ring at a child who waits at the edge, and they
+  ring and brake for a child on the Radweg if they still can (they need less room than cars).
+- The Radweg is a kerb like any other: left, right, left. Stepping on without looking brings a
+  whole bike race, three abreast, out of a puff: "LINKS!/RECHTS! Auch am Radweg gucken". Run into
+  by a normal cyclist: "Da kam ein Fahrrad! Auch Fahrräder können nicht sofort bremsen."
+- A new errand 10, Enten füttern: from the school into the park and over the Radweg to the pond;
+  there the ducks swim over for the bread. Home is now errand 11, from the pond back over the
+  Radweg and on as before.
+- Bikes and riders are built from simple shapes (Bike, with a Kenney character on the saddle),
+  the ducks too; the bell and the quack come from `tools/make_sfx.py`.
+
 ## Later lessons (ideas)
 
-- Radweg: a bike rings on the red strip of the sidewalk; look before stepping onto it.
 - Abbiegen: a car turns into the side street while the child crosses at the corner.
 - Spielstraße: walking pace and children on the street, but cars still come.

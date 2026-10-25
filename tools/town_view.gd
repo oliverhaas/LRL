@@ -17,3 +17,12 @@ func _ready() -> void:
 	cam.fov = float(Args.value("fov", "70"))
 	cam.far = 1000.0
 	add_child(cam)
+	if Args.has("bikes"):
+		# --bikes=x,z: a town bike and a racing bike side by side there, facing east
+		var at := Args.value("bikes").split_floats(",")
+		for k in 2:
+			var b := Bike.new(k == 1, 3 + k)
+			b.position = Vector3(at[0] + k * 3.5, TownMap.BIKE_Y, at[1] + k * 1.6)
+			b.rotation.y = PI / 2
+			add_child(b)
+			b.roll(0.3 + k)

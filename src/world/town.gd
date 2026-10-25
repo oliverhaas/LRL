@@ -3,8 +3,9 @@ extends Node3D
 ## Builds the neighbourhood from a TownMap: streets with sidewalks and kerbs, houses with front
 ## gardens behind hedges and fences, trees and lamps, the footbridge over the Hauptstraße, the square
 ## with the shops, home, the bakery and the playground; along the Schulstraße the zebra crossing, the
-## markings at the light, the ice-cream parlour, Oma's house and the school. Repeated small things
-## (fences, trees, hedges, kerbs, road paint) are drawn as MultiMeshes.
+## markings at the light, the ice-cream parlour, Oma's house and the school; behind the school the
+## park with the Radweg, the pond and its ducks. Repeated small things (fences, trees, hedges, kerbs,
+## road paint) are drawn as MultiMeshes.
 
 const SUBURB := "res://assets/kenney/suburban/"
 const CITY := "res://assets/kenney/city/"
@@ -25,6 +26,7 @@ const RY := TownMap.ROAD_Y
 
 var map: TownMap
 var playground: Node3D  ## Mats kicks his ball from here
+var ducks: Ducks
 
 var _rng := RandomNumberGenerator.new()
 var _cache := {}
@@ -50,6 +52,8 @@ func _ready() -> void:
 				_green_strip(b)
 			"plaza":
 				_square(b)
+			"park":
+				_park(b)
 	_lamps()
 	_crossings()
 	_parked_cars()
@@ -96,6 +100,8 @@ func ground_material(kind: int, road: Road = null) -> ShaderMaterial:
 			for s in TownMap.STREETS_Z:
 				gaps.append(Vector2(s[1], TownMap.STREET_W * 0.5 + 1.0))
 			m.set_shader_parameter("line_gaps", gaps)
+		elif road and road.is_bike():
+			m.set_shader_parameter("road_centre", road.centre)
 		_mats[key] = m
 	return _mats[key]
 
@@ -186,9 +192,46 @@ func _streets() -> void:
 	var edge := map.collector.centre - map.collector.width * 0.5
 	for r in map.roads:
 		var rect := r.rect()
+		if r.is_bike():
+			_radweg(r)
+			continue
 		if not r.along_x and rect.end.y > edge:
 			rect.size.y = edge - rect.position.y  # stop at the Schulstraße, so its markings show
 		slab(rect, -0.15, RY, 0, r)
+
+
+## The red Radweg, level with the paths: kerb stones along its edges, a bicycle painted on it now and
+## then, and the blue bike sign where the footpath crosses.
+func _radweg(r: Road) -> void:
+	var rect := r.rect()
+	slab(rect, Y - 0.1, TownMap.BIKE_Y, 9, r)
+	var gate := TownMap.GATE_X
+	for side in [-1.0, 1.0]:
+		var z: float = r.centre + side * (r.width * 0.5 + 0.06)
+		for span in [[r.from, gate - TownMap.GATE_HALF], [gate + TownMap.GATE_HALF, r.to]]:
+			box(3, Vector3((span[0] + span[1]) * 0.5, TownMap.BIKE_Y, z), Vector3(span[1] - span[0], 0.03, 0.12))
+	var mark := StandardMaterial3D.new()
+	mark.albedo_texture = Signs.bike_mark()
+	mark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mark.roughness = 0.8
+	var x := r.from + 12.0
+	var lane := 1
+	while x < r.to - 12.0:
+		if absf(x - gate) > 10.0:
+			var q := MeshInstance3D.new()
+			var plane := PlaneMesh.new()
+			plane.size = Vector2(1.6, 1.0)
+			q.mesh = plane
+			q.material_override = mark
+			q.position = r.point(x, r.lane_offset(lane), TownMap.BIKE_Y + 0.004)
+			q.rotation.y = 0.0 if lane > 0 else PI
+			add_child(q)
+		x += 12.5
+		lane = -lane
+	# the sign stands on the right of each lane, a little before the footpath, facing the cyclists
+	for d in [1.0, -1.0]:
+		var at := r.point(gate - d * 7.0, d * (r.width * 0.5 + 0.45), Y)
+		add_child(Signs.post(Signs.bike(), Vector2(0.6, 0.6), at, r.axis() * -d))
 
 
 ## The four edges of a block: where the kerb runs, the lot edge behind the sidewalk, which way is
@@ -295,6 +338,9 @@ func _frontage(e: Dictionary, playground_block: bool) -> void:
 			gaps.append([drive_s - TownMap.DRIVEWAY_W * 0.5 - 0.1, drive_s + TownMap.DRIVEWAY_W * 0.5 + 0.1])
 		elif spot == "schule":
 			_school(e, sc)
+		elif spot == "park":
+			_park_gate(e)
+			gaps = [[TownMap.GATE_X - TownMap.GATE_HALF, TownMap.GATE_X + TownMap.GATE_HALF]]
 		_fence(e, s0, s1, gaps, spot)
 
 
@@ -778,7 +824,7 @@ func _lamps() -> void:
 func _barriers() -> void:
 	var bx := TownMap.BOUNDS
 	for r in map.roads:
-		if r.is_main() or not r.along_x and r.to < bx.end.y:
+		if r.is_main() or r.is_bike() or not r.along_x and r.to < bx.end.y:
 			continue
 		for side in [-1.0, 1.0]:
 			var off: float = side * (r.width * 0.5 + TownMap.SIDEWALK * 0.5)
@@ -795,4 +841,90 @@ func _far_away() -> void:
 	for i in 40:
 		var a := TAU * i / 40.0
 		var p := Vector3(cos(a) * 175.0, 0.0, sin(a) * 175.0)
+		if TownMap.PARK.grow(10.0).has_point(Vector2(p.x, p.z)):
+			continue  # the park has its own trees
 		batch(SUBURB + "tree-large.glb", p, 14.0, a)
+
+
+# --- the park -----------------------------------------------------------------------------------
+
+## Lawn, gravel paths, the pond with its stone edge, ducks and a path round it, benches, flowers and
+## a wood at the far end.
+func _park(b: Dictionary) -> void:
+	var r: Rect2 = b.rect
+	slab(r, RY - 0.1, Y, 2)
+	for p in map.park_paths:
+		slab(p, Y, Y + 0.02, 10)
+	var pond := Vector3(TownMap.POND.x, Y, TownMap.POND.y)
+	var radius: float = TownMap.POND.z
+	_disc(pond, radius + TownMap.RING, Y + 0.018, 10)
+	_disc(pond, radius + 0.1, Y + 0.03, 11)
+	var n := 56
+	for k in n:
+		var a := TAU * k / n
+		var at := pond + Vector3(cos(a), 0, sin(a)) * (radius + 0.12)
+		box(3, at + Vector3(0, 0.04, 0), Vector3(TAU * (radius + 0.12) / n + 0.02, 0.1, 0.3), -a + PI / 2)
+	ducks = Ducks.new()
+	add_child(ducks)
+	for bench in map.benches:
+		_bench(bench.pos, bench.yaw)
+	# flowers where the footpath comes into the park and beside the pond path
+	for z in [156.0, 160.0, 171.0, 175.0]:
+		for side in [-1.0, 1.0]:
+			var w := TownMap.GATE_HALF if z < TownMap.RADWEG_Z else TownMap.PATH_W * 0.5
+			batch(SUBURB + "planter.glb", Vector3(TownMap.GATE_X + side * (w + 0.6), Y, z), 3.0, 0.0)
+	# a wood beyond the far hedge
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 213
+	for i in 70:
+		var p := Vector3(rng.randf_range(-170.0, 170.0), Y, rng.randf_range(TownMap.BOUNDS.end.y + 4.0, r.end.y + 20.0))
+		batch(SUBURB + ("tree-large.glb" if rng.randf() < 0.7 else "tree-small.glb"), p, rng.randf_range(10.0, 14.0),
+			rng.randf() * TAU)
+
+
+## A flat round piece of ground of the given kind, its top at y.
+func _disc(centre: Vector3, radius: float, top: float, kind: int) -> void:
+	var mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = top - (RY - 0.1)
+	cyl.radial_segments = 48
+	cyl.rings = 1
+	mi.mesh = cyl
+	mi.material_override = ground_material(kind)
+	mi.position = Vector3(centre.x, (top + RY - 0.1) * 0.5, centre.z)
+	add_child(mi)
+
+
+## A park bench at pos, facing yaw (local +Z): wooden seat and backrest on two concrete feet.
+func _bench(pos: Vector3, yaw: float) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	box(12, pos + turn * Vector3(0, 0.45, 0.02), Vector3(1.8, 0.07, 0.48), yaw)
+	box(12, pos + turn * Vector3(0, 0.78, -0.24), Vector3(1.8, 0.3, 0.06), yaw)
+	for side in [-1.0, 1.0]:
+		box(7, pos + turn * Vector3(side * 0.7, 0.22, 0.0), Vector3(0.12, 0.44, 0.46), yaw)
+		box(7, pos + turn * Vector3(side * 0.7, 0.6, -0.25), Vector3(0.1, 0.5, 0.08), yaw)
+
+
+## The way into the park between two houses of the south row: a sign over the gate, hedges along
+## the path and flowers at its start.
+func _park_gate(e: Dictionary) -> void:
+	var door: Vector3 = map.spots.park.door
+	var inward := -(e.out as Vector3)
+	var gate := Vector3(TownMap.GATE_X, Y, e.line) + inward * 0.2
+	var sign := Shopfront.board("STADTPARK", Color(0.22, 0.5, 0.3), Color(1.0, 0.98, 0.9), 3.8, 0.7)
+	add_child(sign)
+	sign.position = gate + Vector3(0, 2.6, 0)
+	sign.rotation.y = facing_yaw(e.out) + PI
+	for side in [-1.0, 1.0]:
+		box(12, gate + Vector3(side * (TownMap.GATE_HALF + 0.25), 1.3, 0), Vector3(0.16, 2.6, 0.16))
+	var back: float = TownMap.PARK.position.y - TownMap.SIDEWALK - 0.8
+	var len: float = back - (e.line + 1.0)
+	for side in [-1.0, 1.0]:
+		var x: float = TownMap.GATE_X + side * (TownMap.GATE_HALF + 0.45)
+		box(5, Vector3(x, Y + 0.6, e.line + 1.0 + len * 0.5), Vector3(0.8, 1.2, len))
+		batch(SUBURB + "planter.glb", Vector3(TownMap.GATE_X + side * (TownMap.GATE_HALF + 0.3), Y, door.z + 1.3), 3.0, 0.0)
+		for k in 2:
+			batch(SUBURB + "tree-small.glb", Vector3(TownMap.GATE_X + side * (5.0 + 3.0 * k), Y, e.line + 6.0 + 7.0 * k), 9.0,
+				k * 2.1 + side)

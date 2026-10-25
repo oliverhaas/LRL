@@ -1,9 +1,10 @@
 class_name Road
 extends RefCounted
 ## One straight street: a carriageway along the X or the Z axis. Lanes follow right-hand traffic:
-## driving toward +X keeps to the +Z half, driving toward +Z keeps to the -X half.
+## driving toward +X keeps to the +Z half, driving toward +Z keeps to the -X half. A BIKE road is the
+## Radweg in the park: level with the paths beside it, for bikes only.
 
-enum Kind { RESIDENTIAL, MAIN, COLLECTOR }
+enum Kind { RESIDENTIAL, MAIN, COLLECTOR, BIKE }
 
 var name: String
 var kind: Kind
@@ -33,6 +34,15 @@ func is_main() -> bool:
 
 func is_collector() -> bool:
 	return kind == Kind.COLLECTOR
+
+
+func is_bike() -> bool:
+	return kind == Kind.BIKE
+
+
+## Height of the surface vehicles ride on.
+func surface() -> float:
+	return TownMap.BIKE_Y if is_bike() else TownMap.ROAD_Y
 
 
 ## Coordinate along the axis.

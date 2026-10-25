@@ -1,7 +1,8 @@
 class_name Signs
 extends RefCounted
 ## German road signs drawn into small images, and posts to put them on: the zebra crossing sign
-## (Zeichen 350), "Achtung Kinder" (Zeichen 136), and the little man of the pedestrian light.
+## (Zeichen 350), "Achtung Kinder" (Zeichen 136), the Radweg sign (Zeichen 237), the bicycle painted
+## on the Radweg, and the little man of the pedestrian light.
 
 const BLUE := Color(0.08, 0.33, 0.72)
 const RED := Color(0.85, 0.1, 0.12)
@@ -38,6 +39,24 @@ static func children() -> ImageTexture:
 	_fill(img, func(p: Vector2): return Geometry2D.is_point_in_polygon(p, inner), Color.WHITE)
 	_man(img, Vector2(26, 38), 0.78, true, Color.BLACK)
 	_man(img, Vector2(44, 46), 0.6, true, Color.BLACK)
+	return ImageTexture.create_from_image(img)
+
+
+## Zeichen 237: a blue disc with a white bicycle.
+static func bike() -> ImageTexture:
+	var img := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_fill(img, func(p: Vector2): return p.distance_to(Vector2(48, 48)) < 47.5, Color.WHITE)
+	_fill(img, func(p: Vector2): return p.distance_to(Vector2(48, 48)) < 44.0, BLUE)
+	_bicycle(img, Vector2(48, 50), 1.45, Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+
+## The bicycle painted on the Radweg, white on clear.
+static func bike_mark() -> ImageTexture:
+	var img := Image.create(128, 80, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_bicycle(img, Vector2(64, 42), 2.2, Color.WHITE)
 	return ImageTexture.create_from_image(img)
 
 
@@ -84,6 +103,28 @@ static func _fill(img: Image, inside: Callable, color: Color) -> void:
 	for y in img.get_height():
 		for x in img.get_width():
 			if inside.call(Vector2(x + 0.5, y + 0.5)):
+				img.set_pixel(x, y, color)
+
+
+## A bicycle from the side, centred on `at`, about 56 * k wide: two rings and the frame.
+static func _bicycle(img: Image, at: Vector2, k: float, color: Color) -> void:
+	var rear := Vector2(-17, 7)
+	var front := Vector2(17, 7)
+	var bb := Vector2(-1, 7)
+	var seat := Vector2(-6, -8)
+	var head := Vector2(11, -9)
+	var lines := [[rear, bb], [bb, seat], [seat, rear], [seat, head], [bb, head], [head, front],
+		[Vector2(-10, -10), Vector2(-2, -10)], [head, Vector2(9, -14)], [Vector2(8, -14), Vector2(14, -14)]]
+	for y in range(maxi(0, int(at.y - 26 * k)), mini(img.get_height(), int(at.y + 22 * k))):
+		for x in range(maxi(0, int(at.x - 30 * k)), mini(img.get_width(), int(at.x + 30 * k))):
+			var p := (Vector2(x + 0.5, y + 0.5) - at) / k
+			var on := absf(p.distance_to(rear) - 9.5) < 1.6 or absf(p.distance_to(front) - 9.5) < 1.6
+			for l in lines:
+				var a: Vector2 = l[0]
+				var b: Vector2 = l[1]
+				var t := clampf((p - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+				on = on or p.distance_to(a.lerp(b, t)) < 1.4
+			if on:
 				img.set_pixel(x, y, color)
 
 

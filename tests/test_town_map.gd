@@ -108,3 +108,18 @@ func test_pauls_driveway_opens_onto_the_gartenstrasse() -> void:
 	assert_false(map.in_driveway_mouth(Vector3(-4.3, 0, 85.0)), "further along the sidewalk")
 	assert_false(map.in_driveway_mouth(Vector3(-1.5, 0, 89.0)), "the street")
 	assert_true(map.is_free(map.spots.paul.door))
+
+
+func test_the_park_behind_the_school() -> void:
+	var r := map.road_at(Vector3(TownMap.GATE_X, 0, TownMap.RADWEG_Z))
+	assert_not_null(r)
+	assert_true(r.is_bike(), "the Radweg")
+	assert_almost_eq(map.ground_height(Vector3(TownMap.GATE_X, 0, TownMap.RADWEG_Z)), TownMap.SIDEWALK_Y, 0.001,
+		"level with the paths")
+	assert_eq(map.curb(Vector3(TownMap.GATE_X, 0, 164.0)).road, r, "its edge is a kerb to look from")
+	assert_true(map.is_free(Vector3(TownMap.GATE_X, 0, 140.0)), "the footpath between the houses")
+	assert_false(map.is_free(Vector3(TownMap.GATE_X - 4.0, 0, 140.0)), "the gardens beside it")
+	assert_false(map.is_free(Vector3(TownMap.POND.x + 3.0, 0, TownMap.POND.y)), "not into the pond")
+	assert_true(map.is_free(Vector3(TownMap.POND.x + TownMap.POND.z + 1.0, 0, TownMap.POND.y)), "round it")
+	assert_true(map.junctions.all(func(j): return not (j.box as Rect2).intersects(r.rect())),
+		"no junction on the Radweg")

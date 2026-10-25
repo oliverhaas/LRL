@@ -3,7 +3,8 @@ extends Node3D
 ## Right-hand traffic. A few cars potter through the quiet streets at 30, turning at the junctions
 ## and taking turns to cross them; on the Hauptstraße four lanes of cars and lorries rush past at 50.
 ## The Schulstraße has more cars than the side streets, at 40, and they stop at its zebra crossing
-## and its pedestrian light (Signals).
+## and its pedestrian light (Signals). Cyclists ride both ways along the Radweg in the park and ring
+## at a child waiting at its edge.
 
 const RESIDENTIAL_CARS := 6
 const RESIDENTIAL_SPEED := 8.3  ## 30 km/h
@@ -12,6 +13,9 @@ const COLLECTOR_GAP := [3.5, 8.0]  ## seconds between cars coming into the Schul
 const TURN_SPEED := 4.5
 const MAIN_SPEED := [14.5, 12.5]  ## inner and outer lane
 const TRUCK_SHARE := 0.3
+const BIKE_SPEED := 5.0  ## 18 km/h
+const BIKE_GAP := [5.0, 12.0]  ## seconds between cyclists, each way
+const RING_AT := [5.0, 16.0]  ## a cyclist this far from a child at the Radweg's edge rings
 
 var map: TownMap
 var signals: Signals
@@ -25,6 +29,7 @@ var owners := {}
 
 var _main_timers := {}
 var _collector_timers := {1: 0.0, -1: 2.0}
+var _bike_timers := {1: 0.0, -1: 3.0}
 ## No new cars come into the Schulstraße driving this way, from its ends or the side streets (+1
 ## east, -1 west; 0: both come).
 var quiet_lane := 0
@@ -69,11 +74,19 @@ func prefill(keep_clear: Vector3) -> void:
 			if p.distance_to(keep_clear) > 35.0 and not _near_junction(p, 9.0) and not _near_car(p, 14.0):
 				_spawn_collector(d, s)
 			s += rng.randf_range(35.0, 70.0)
+	var bikes := map.radweg
+	for d in [1, -1]:
+		var s := bikes.from + rng.randf_range(0.0, 25.0)
+		while s < bikes.to - 10.0:
+			var p := bikes.point(s, bikes.lane_offset(d), bikes.surface())
+			if p.distance_to(keep_clear) > 25.0:
+				_spawn_bike(d, s)
+			s += rng.randf_range(BIKE_GAP[0], BIKE_GAP[1]) * BIKE_SPEED
 	var tries := 0
 	while _residential_count() < RESIDENTIAL_CARS and tries < 200:
 		tries += 1
 		var r: Road = map.roads[rng.randi() % map.roads.size()]
-		if r.is_main() or r.is_collector():
+		if r.is_main() or r.is_collector() or r.is_bike():
 			continue
 		var d := 1 if rng.randf() < 0.5 else -1
 		var s := rng.randf_range(maxf(r.from, -110.0) + 6.0, minf(r.to, 110.0) - 6.0)
@@ -113,6 +126,8 @@ func tick(dt: float, walker: Variant) -> void:
 		_spawn_more(dt)
 	signals.tick(dt, walker)
 	var on_road: Variant = walker if walker != null and map.road_at(walker) != null else null
+	if walker != null and on_road == null:
+		_ring_at_edge(walker)
 	for c in cars:
 		c.halted = halted
 		c.tick(dt, minf(_leader_gap(c), signals.stop_gap(c)), on_road, owners)
@@ -146,6 +161,12 @@ func _spawn_more(dt: float) -> void:
 			var s := col.from if d > 0 else col.to
 			if d != quiet_lane and not _near_car(col.point(s, col.lane_offset(d)), 14.0):
 				_spawn_collector(d, s)
+	var bikes := map.radweg
+	for d in _bike_timers:
+		_bike_timers[d] -= dt
+		if _bike_timers[d] <= 0.0:
+			_bike_timers[d] = rng.randf_range(BIKE_GAP[0], BIKE_GAP[1])
+			_spawn_bike(d, bikes.from if d > 0 else bikes.to)
 	_spawn_timer -= dt
 	if _spawn_timer <= 0.0 and _residential_count() < RESIDENTIAL_CARS:
 		_spawn_timer = rng.randf_range(2.0, 6.0)
@@ -179,6 +200,44 @@ func _spawn_residential(r: Road, d: int, s: float) -> void:
 	c.plan_dir = d
 	c.plan_s = s
 	_extend(c)
+
+
+## A cyclist on the Radweg from s, riding way d to its end.
+func _spawn_bike(d: int, s: float, racer := false) -> Car:
+	var r := map.radweg
+	var lane := r.lane_offset(d)
+	var p := r.point(s, lane, r.surface())
+	if _near_car(p, 5.0):
+		return null
+	var c := Car.new()
+	add_child(c)
+	c.setup_bike(p, r.axis() * d, BIKE_SPEED + rng.randf_range(-1.0, 1.5), rng.randi(), racer)
+	cars.append(c)
+	c.add_point(r.point(r.to if d > 0 else r.from, lane, r.surface()), c.cruise)
+	c.leaving = true
+	return c
+
+
+## A cyclist coming toward p along the Radweg within dist, or null.
+func bike_coming(p: Vector3, dist: float) -> Car:
+	for c in cars:
+		if c.bike and c.speed > 0.5:
+			var l := c.local(p)
+			if l.x > -c.half_length and l.x < dist + c.half_length:
+				return c
+	return null
+
+
+## A cyclist rings once at a child standing at the edge of the Radweg ahead of it.
+func _ring_at_edge(p: Vector3) -> void:
+	var r := map.radweg
+	if absf(r.offset(p)) > r.width * 0.5 + TownMap.CURB_ZONE:
+		return
+	for c in cars:
+		if c.bike and not c.honked:
+			var l := c.local(p)
+			if l.x > RING_AT[0] and l.x < RING_AT[1]:
+				c.honk()
 
 
 func _spawn_collector(d: int, s: float) -> void:
@@ -294,7 +353,7 @@ func _leader_gap(c: Car) -> float:
 		if o == c:
 			continue
 		var l := c.local(o.position)
-		if l.x <= 0.0 or l.x > 40.0 or absf(l.y) > 1.5:
+		if l.x <= 0.0 or l.x > 40.0 or absf(l.y) > minf(1.5, c.half_width + o.half_width):
 			continue
 		var gap := l.x - c.half_length - o.half_length
 		best = minf(best, gap)

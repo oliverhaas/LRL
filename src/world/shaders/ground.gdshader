@@ -1,9 +1,12 @@
 shader_type spatial;
 // Street surfaces in world space, so overlapping pieces match: asphalt (with lane markings on the
 // Hauptstraße and the Schulstraße), sidewalk slabs, grass, kerb stone, square pavers, hedge leaves,
-// sand, concrete and road paint.
+// sand, concrete, road paint, the red Radweg with its dashed middle line, gravel, pond water and
+// bench wood.
 
-uniform int kind = 0; // 0 asphalt, 1 slabs, 2 grass, 3 kerb, 4 pavers, 5 hedge, 6 sand, 7 concrete, 8 paint
+// 0 asphalt, 1 slabs, 2 grass, 3 kerb, 4 pavers, 5 hedge, 6 sand, 7 concrete, 8 paint, 9 Radweg,
+// 10 gravel, 11 water, 12 wood
+uniform int kind = 0;
 uniform int marks = 0; // on a road along X: 1 four lanes, 2 two lanes with a dashed centre line
 uniform float road_centre = 0.0;
 uniform float road_width = 0.0;
@@ -86,6 +89,23 @@ void fragment() {
 	} else if (kind == 6) {
 		float n = noise(p * 4.0);
 		c = vec3(0.93, 0.83, 0.6) * (0.92 + 0.12 * n);
+	} else if (kind == 9) {
+		float n = noise(p * 1.6) * 0.5 + noise(p * 8.0) * 0.5;
+		c = vec3(0.68, 0.30, 0.25) * (0.9 + 0.16 * n);
+		float m = (1.0 - smoothstep(0.05, 0.07, abs(p.y - road_centre))) * step(fract(p.x / 4.0), 0.5);
+		c = mix(c, vec3(0.94, 0.94, 0.9), m);
+	} else if (kind == 10) {
+		float n = hash(floor(p * 18.0)) * 0.6 + noise(p * 2.0) * 0.4;
+		c = vec3(0.80, 0.74, 0.62) * (0.88 + 0.2 * n);
+		rough = 1.0;
+	} else if (kind == 11) {
+		float n = noise(p * 0.7 + vec2(TIME * 0.25, 0.0)) * 0.5 + noise(p * 2.4 - vec2(0.0, TIME * 0.4)) * 0.5;
+		c = mix(vec3(0.16, 0.40, 0.52), vec3(0.32, 0.60, 0.68), n);
+		rough = 0.12;
+	} else if (kind == 12) {
+		float n = noise(vec2(wpos.x + wpos.z, wpos.y * 9.0) * 3.0);
+		c = vec3(0.62, 0.40, 0.22) * (0.85 + 0.25 * n);
+		rough = 0.8;
 	} else if (kind == 8) {
 		float n = noise(p * 6.0);
 		c = vec3(0.95, 0.95, 0.92) * (0.93 + 0.07 * n);

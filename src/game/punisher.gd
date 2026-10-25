@@ -3,7 +3,7 @@ extends Node3D
 ## Step onto the road without looking and something ridiculous appears out of thin air on the side you
 ## didn't check, in a puff of smoke, and comes straight for you. It always gets you, then stops dead
 ## and stays, so the wide shot shows what it was. Set foot on the Hauptstraße and a whole herd or
-## convoy comes, across all four lanes.
+## convoy comes, across all four lanes; on the Radweg a whole bike race.
 
 signal hit(vehicle: Node3D, entry: Dictionary)
 
@@ -39,6 +39,11 @@ const MEGA := [
 	{"id": "blaulicht", "model": CARS + "firetruck.glb", "scale": 1.8, "speed": 20.0,
 		"name": "eine Blaulicht-Parade", "horn": "siren", "weight": 2.0, "count": 10,
 		"mix": [CARS + "firetruck.glb", CARS + "ambulance.glb", CARS + "police.glb"]},
+]
+## For the Radweg: a bike race, three abreast, filling the path.
+const RADWEG := [
+	{"id": "radrennen", "model": "bike", "scale": 1.0, "speed": 12.0, "name": "ein ganzes Radrennen",
+		"horn": "bell", "weight": 4.0, "count": 13, "abreast": 3, "spacing": 2.3},
 ]
 
 var rng := RandomNumberGenerator.new()
@@ -80,7 +85,7 @@ func pick(from: Array = CATALOG) -> Dictionary:
 
 ## Looks up an entry by id in both catalogues, or {}.
 static func find(id: String) -> Dictionary:
-	for e in CATALOG + MEGA:
+	for e in CATALOG + MEGA + RADWEG:
 		if e.id == id:
 			return e
 	return {}
@@ -99,10 +104,11 @@ func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_
 	if backwards:
 		model.rotation.y += PI
 	vehicle.add_child(model)
-	vehicle.position = Vector3(player_pos.x, TownMap.ROAD_Y, player_pos.z) + side_dir.normalized() * dist
+	var y := road.surface() if road else TownMap.ROAD_Y
+	vehicle.position = Vector3(player_pos.x, y, player_pos.z) + side_dir.normalized() * dist
 	if road:
 		var d := 1 if side_dir.dot(road.axis()) < 0.0 else -1
-		vehicle.position = road.point(road.along(vehicle.position), road.lane_offset(d, road.lanes - 1), TownMap.ROAD_Y)
+		vehicle.position = road.point(road.along(vehicle.position), road.lane_offset(d, road.lanes - 1), y)
 	_dir = -side_dir.normalized()
 	vehicle.rotation.y = atan2(_dir.x, _dir.z)
 	_speed = e.speed
@@ -118,6 +124,8 @@ func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_
 
 
 func _model(e: Dictionary, path: String) -> Node3D:
+	if path == "bike":
+		return Bike.new(true, rng.randi())
 	var model: Node3D = load(path).instantiate()
 	model.scale = Vector3.ONE * e.scale
 	model.rotation.y = deg_to_rad(e.get("yaw", 0.0))
@@ -127,6 +135,9 @@ func _model(e: Dictionary, path: String) -> Node3D:
 ## The rest of the herd: in every lane, staggered behind the leader. Children of the vehicle, so
 ## they move and stop with it. Local +X points to the leader's left.
 func _crowd(e: Dictionary, road: Road) -> void:
+	if e.has("abreast"):
+		_peloton(e, road)
+		return
 	var lanes := []
 	for d in [1, -1]:
 		for lane in road.lanes:
@@ -142,6 +153,20 @@ func _crowd(e: Dictionary, road: Road) -> void:
 			back += 6.0
 		var m := _model(e, mix[(k + 1) % mix.size()])
 		m.position = Vector3(side, 0, -back) + m.position
+		vehicle.add_child(m)
+
+
+## Rows of riders behind the leader, `abreast` side by side across the whole road.
+func _peloton(e: Dictionary, road: Road) -> void:
+	var left := Vector3(_dir.z, 0, -_dir.x)
+	var centre := (road.point(road.along(vehicle.position), 0.0) - vehicle.position).dot(left)
+	var n: int = e.abreast
+	var gap := road.width / n
+	for k in e.count - 1:
+		var side: float = centre + (k % n - (n - 1) * 0.5) * gap
+		var back: float = (k / n + 1) * e.spacing + rng.randf_range(-0.3, 0.3)
+		var m := _model(e, e.model)
+		m.position = Vector3(side, 0, -back)
 		vehicle.add_child(m)
 
 

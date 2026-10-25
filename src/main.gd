@@ -20,6 +20,7 @@ const BLOCKED_HINT := "Die Autos verdecken die Sicht!\nGeh vor bis zur Kante."
 const PEEK_SPEED := 1.1  ## between parked cars the child inches forward
 const AUSPARKEN_WARNING := "Das Auto fährt rückwärts raus!\nBleib stehen und warte."
 const RASER_WARNING := "Das Auto hält nicht an!\nBleib stehen und warte."
+const RADWEG_CLEAR := 15.0  ## the autopilot crosses the Radweg while no bike is this close
 
 var state := State.BRIEF
 var map: TownMap
@@ -187,8 +188,10 @@ func _start_autopilot() -> void:
 
 ## For the autopilot: "zebra" once no car is coming to the zebra crossing, "green" on the green man,
 ## "driveway" once the car backing out is off the sidewalk, "raser" once the car running the red is
-## through.
+## through, "radweg" while no bike is close.
 func _may_cross(what: String) -> bool:
+	if what == "radweg":
+		return traffic.bike_coming(player.position, RADWEG_CLEAR) == null
 	if what == "green":
 		return traffic.signals.walk_ok()
 	if what == "raser":
@@ -417,6 +420,9 @@ func _check_goal(p: Vector3) -> void:
 		return
 	if g.get("ball", false):
 		ball.hold(player.camera)
+	if g.get("ducks", false):
+		town.ducks.feed(p)
+		sfx.play("quack", -2.0)
 	goal += 1
 	if goal < missions[mission].goals.size():
 		sfx.play("tick_3", -4.0)
@@ -435,10 +441,12 @@ func _doom(side: String, step: int, across: Vector3) -> void:
 	var left := across.rotated(Vector3.UP, PI / 2)
 	var side_dir := left if side == "left" else -left
 	var e := Punisher.find(Args.value("punish"))
-	if e.is_empty():
+	if _crossing.is_bike() and (e.is_empty() or e.has("count") and not e.has("abreast")):
+		e = punisher.pick(Punisher.RADWEG)
+	elif e.is_empty() or e.has("abreast"):
 		e = punisher.pick()
 	_summon(e, side_dir, Punisher.SPAWN_DIST, 28.0)
-	_cause = {"kind": "punish", "side": side, "step": step, "entry": e, "side_dir": side_dir, "road": _crossing,
+	_cause = {"kind": "radweg" if _crossing.is_bike() else "punish", "side": side, "step": step, "entry": e, "side_dir": side_dir, "road": _crossing,
 		"across": across, "from": _last_off_road}
 
 
@@ -542,6 +550,8 @@ func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
 		words = ["RÜCKWÄRTS!", "Weißes Licht: warten"]
 	elif _cause.kind == "raser":
 		words = ["AUCH BEI GRÜN!", "Erst gucken, dann gehen"]
+	elif _cause.kind == "radweg":
+		words = ["LINKS!" if _cause.side == "left" else "RECHTS!", "Auch am Radweg gucken"]
 	_knock(-side_dir, e.speed, side_dir, words, _cause.kind == "main")
 
 
@@ -549,7 +559,10 @@ func _car_hit(car: Car) -> void:
 	car.hit_someone = true
 	traffic.halted = true
 	sfx.play("screech", -4.0)
-	_cause = {"kind": "car", "road": _crossing, "across": _crossing.toward_centre(_last_off_road), "from": _last_off_road}
+	_cause = {"kind": "bike" if car.bike else "car", "road": _crossing, "across": _crossing.toward_centre(_last_off_road),
+		"from": _last_off_road}
+	if car.bike:
+		car.honk()
 	_knock(car.heading, car.speed, Vector3.ZERO, [], false)
 
 
@@ -587,6 +600,10 @@ func _lesson() -> void:
 		rule = "Warte, bis die Straße frei ist."
 		if _cause.road.is_collector():
 			rule = "Am Zebrastreifen: warte, bis die Autos stehen!"
+	elif _cause.kind == "bike":
+		title = "Da kam ein Fahrrad!"
+		lines = "Das Fahrrad war schon zu nah.\nAuch Fahrräder können nicht sofort bremsen."
+		rule = "Warte, bis der Radweg frei ist."
 	else:
 		var e: Dictionary = _cause.entry
 		var name_text: String = e.name
@@ -612,6 +629,10 @@ func _lesson() -> void:
 		elif _cause.kind == "raser":
 			lines = "Grün war an, aber ein Auto hielt nicht an.\nUnd statt dem Auto kam %s!" % name_text
 			rule = "Auch bei Grün: erst gucken!\nGeh erst, wenn alle Autos stehen."
+		elif _cause.kind == "radweg":
+			var word := "links" if _cause.side == "left" else "rechts"
+			lines = "Am Radweg hast du nicht nach %s geguckt.\nUnd schon kam %s von %s." % [word, name_text, word]
+			rule = "Am Radweg auch: links, rechts, links!\nFahrräder sind leise und schnell."
 		else:
 			var word := "links" if _cause.side == "left" else "rechts"
 			if _cause.side == "left" and _cause.step == 2:
@@ -627,7 +648,7 @@ func _win() -> void:
 	state = State.WIN
 	player.controls = false
 	hud.show_play(false)
-	var lines := "Brötchen, Ball, Bonbons, Geschenk, Eis, Oma,\nTurnbeutel und Brief: alles geschafft\nund heil wieder zu Hause."
+	var lines := "Brötchen, Ball, Bonbons, Geschenk, Eis, Oma,\nTurnbeutel, Enten und Brief: alles geschafft\nund heil wieder zu Hause."
 	if knocks > 0:
 		lines += "\n\nUnterwegs umgefahren: %d-mal" % knocks
 	hud.show_card("Geschafft!", lines, "Links, rechts, links: du kannst das!", "Enter oder A: Nochmal", true)

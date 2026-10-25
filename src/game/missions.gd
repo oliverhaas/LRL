@@ -4,7 +4,8 @@ extends RefCounted
 ## be a stop first (onto the footbridge, to a crossing, to the ball). The texts are for the cards and
 ## the goal panel. "ball": Mats kicks his ball onto the street when the errand starts. "ausparken":
 ## Paul's dad backs his car out of the driveway when the child comes along. "raser": the way (+1
-## east, -1 west) a car comes that runs the red at the pedestrian light.
+## east, -1 west) a car comes that runs the red at the pedestrian light. A goal with "ducks" feeds
+## the ducks on the pond.
 
 
 static func all(map: TownMap) -> Array:
@@ -110,11 +111,23 @@ static func all(map: TownMap) -> Array:
 			"done": "Lena freut sich: Jetzt kann sie mitturnen!",
 		},
 		{
-			"title": "Ab nach Hause",
+			"title": "Enten füttern",
 			"start": "schule",
+			"lines": "Hinter der Schule ist der Stadtpark mit dem Ententeich.\nOma hat dir altes Brot für die Enten mitgegeben.",
+			"rule": "Am Radweg auch: links, rechts, links!\nFahrräder sind leise und schnell.",
+			"goals": [
+				{"pos": s.park.door, "text": "Zum Stadtpark"},
+				{"pos": s.teich.door, "text": "Zum Ententeich", "ducks": true},
+			],
+			"done": "Quak, quak! Die Enten freuen sich.",
+		},
+		{
+			"title": "Ab nach Hause",
+			"start": "teich",
 			"lines": "Oma hat dir einen Brief für den Briefkasten mitgegeben.\nAm Birkenweg parken viele Autos.",
 			"rule": "Parkende Autos? Erst vor bis zur Kante.\nDann links, rechts, links!",
 			"goals": [
+				{"pos": s.park.door, "text": "Raus aus dem Park"},
 				{"pos": Vector3(ampel_x, y, south_kerb), "text": "Zur Ampel"},
 				{"pos": s.briefkasten.door, "text": "Zum Briefkasten"},
 				{"pos": s.zuhause.door, "text": "Nach Hause"},

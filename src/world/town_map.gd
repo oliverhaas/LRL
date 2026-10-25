@@ -7,7 +7,8 @@ extends RefCounted
 ## Quiet residential streets form a grid. Along the north edge runs the Hauptstraße, four busy lanes
 ## that nobody crosses on foot; the footbridge leads over it to the square with the shops. Along the
 ## south edge runs the Schulstraße, busier than the side streets: it is crossed only at the zebra
-## crossing or at the pedestrian light, to the ice-cream parlour and the school.
+## crossing or at the pedestrian light, to the ice-cream parlour and the school. Behind the school row
+## lies the park: a footpath leads into it, a red Radweg runs through it, and beyond that is the pond.
 
 const ROAD_Y := 0.02
 const SIDEWALK_Y := 0.17
@@ -20,13 +21,26 @@ const EDGE := 130.0  ## residential streets run out of the map here
 const MAIN_EDGE := 200.0
 const SCHUL_Z := 124.0
 const SCHUL_W := 7.5
-const BOUNDS := Rect2(-100, -92, 200, 230)  ## where a walker may go (x, z)
+const SOUTH_ROW := 26.0  ## the row of houses south of the Schulstraße, from the kerb to the park
+const BOUNDS := Rect2(-100, -92, 200, 292)  ## where a walker may go (x, z)
 const STREETS_X := [["Lindenstraße", -36.0], ["Ahornweg", 16.0], ["Birkenweg", 68.0]]
 const STREETS_Z := [["Kastanienweg", -60.0], ["Gartenstraße", 0.0], ["Spielplatzweg", 60.0]]
 const GREEN := Rect2(-MAIN_EDGE, -55.0, MAIN_EDGE * 2.0, 16.0)  ## grass strip between Lindenstraße and Hauptstraße
 const PLAZA := Rect2(-MAIN_EDGE, -150.0, MAIN_EDGE * 2.0, 81.0)  ## the square north of the Hauptstraße
 const SHOP_FRONT := -90.0  ## z of the shop fronts on the square
 const PLAYGROUND := Rect2(12.0, -12.0, 36.0, 22.5)
+## The park behind the south row. The footpath from the Schulstraße runs between two lots at GATE_X,
+## over the Radweg and on to the pond (x, z, radius).
+const PARK := Rect2(-MAIN_EDGE, SCHUL_Z + SCHUL_W * 0.5 + SOUTH_ROW, MAIN_EDGE * 2.0, 60.0)
+const RADWEG_Z := 166.0
+const RADWEG_W := 3.0
+const BIKE_Y := SIDEWALK_Y + 0.015  ## the Radweg is level with the paths
+const GATE_X := 8.0
+const GATE_HALF := 1.5
+const PATH_W := 2.2
+const POND := Vector3(8.0, 188.0, 8.0)
+const RING := 2.6  ## the path round the pond
+const SOUTH_PATH_Z := 173.0
 const HEDGE_GAPS := [-60.0, -27.0, 0.0, 20.0, 60.0, 88.0]  ## openings in the hedge north of the Lindenstraße
 const RAIL_GAPS := [-82.0, -60.0, -9.0, 0.0, 44.0, 60.0]  ## openings in the Hauptstraße railings
 ## The two places to cross the Schulstraße, by their x; each is 2 * CROSSING_HALF wide.
@@ -56,6 +70,7 @@ const DRIVEWAY_W := 2.8
 var roads: Array[Road] = []
 var main_road: Road
 var collector: Road  ## the Schulstraße
+var radweg: Road
 ## Street crossings: {"x_road", "z_road", "pos", "box"}.
 var junctions: Array[Dictionary] = []
 ## Building blocks from kerb to kerb: {"rect", "kind"} with kind "houses", "playground", "green", "plaza".
@@ -70,6 +85,9 @@ var bridge := FootBridge.new()
 var spots := {}
 ## Hedge and railing pieces as rectangles, for building them.
 var hedges: Array[Rect2] = []
+## Gravel paths in the park (the ring round the pond is not among them), and benches {"pos", "yaw"}.
+var park_paths: Array[Rect2] = []
+var benches: Array[Dictionary] = []
 var railings: Array[Rect2] = []
 var trees: Array[Vector3] = []
 var lamps: Array[Dictionary] = []
@@ -119,6 +137,8 @@ func _init() -> void:
 	var top: float = STREETS_X[0][1]
 	for s in STREETS_Z:
 		roads.append(Road.new(s[0], Road.Kind.RESIDENTIAL, false, s[1], top, SCHUL_Z, STREET_W))
+	radweg = Road.new("Radweg", Road.Kind.BIKE, true, RADWEG_Z, -EDGE, EDGE, RADWEG_W)
+	roads.append(radweg)
 	var north_door := SCHUL_Z - SCHUL_W * 0.5 - SIDEWALK + 0.6
 	var south_door := SCHUL_Z + SCHUL_W * 0.5 + SIDEWALK - 0.6
 	spots = {
@@ -131,11 +151,14 @@ func _init() -> void:
 		"oma": {"door": Vector3(-46.3, SIDEWALK_Y, north_door), "yaw": PI},
 		"paul": {"door": Vector3(-4.9, SIDEWALK_Y, 98.0), "yaw": -PI / 2},
 		"briefkasten": {"door": Vector3(-30.0, SIDEWALK_Y, STREETS_X[2][1] - STREET_W * 0.5 - 1.1), "yaw": PI},
+		"park": {"door": Vector3(GATE_X, SIDEWALK_Y, south_door), "yaw": 0.0},
+		"teich": {"door": Vector3(POND.x, SIDEWALK_Y, POND.y - POND.z - 1.0), "yaw": 0.0},
 	}
 	_find_junctions()
 	_lay_out_blocks()
 	_lay_out_green()
 	_lay_out_square()
+	_lay_out_park()
 	_lay_out_parking()
 	_lay_out_lamps()
 	for c in CROSSINGS:
@@ -168,7 +191,8 @@ func road_at(p: Vector3) -> Road:
 func ground_height(p: Vector3) -> float:
 	var d := INF
 	for r in roads:
-		d = minf(d, r.sdf(p))
+		if not r.is_bike():
+			d = minf(d, r.sdf(p))
 	return lerpf(ROAD_Y, SIDEWALK_Y, clampf(d / 0.12 + 0.5, 0.0, 1.0))
 
 
@@ -350,7 +374,7 @@ func crossings(road: Road) -> Array:
 func entries() -> Array:
 	var out := []
 	for r in roads:
-		if r.is_main() or r.is_collector():
+		if r.is_main() or r.is_collector() or r.is_bike():
 			continue
 		if r.from <= -EDGE + 1.0:
 			out.append({"road": r, "dir": 1, "s": r.from})
@@ -394,6 +418,7 @@ func walkways() -> Array:
 			out.append([Vector3(a.x, SIDEWALK_Y, a.y), Vector3(c.x, SIDEWALK_Y, c.y), wide])
 	var gz := GREEN.end.y - SIDEWALK * 0.5
 	out.append([Vector3(-95, SIDEWALK_Y, gz), Vector3(95, SIDEWALK_Y, gz), 0.5])
+	out.append([Vector3(-95, SIDEWALK_Y, SOUTH_PATH_Z), Vector3(95, SIDEWALK_Y, SOUTH_PATH_Z), 0.4])
 	out.append([Vector3(-95, SIDEWALK_Y, -84.0), Vector3(95, SIDEWALK_Y, -84.0), 0.5])
 	return out
 
@@ -402,7 +427,7 @@ func walkways() -> Array:
 
 func _find_junctions() -> void:
 	for a in roads:
-		if not a.along_x or a.is_main():
+		if not a.along_x or a.is_main() or a.is_bike():
 			continue
 		for b in roads:
 			if b.along_x:
@@ -431,10 +456,13 @@ func _lay_out_blocks() -> void:
 			var kind := "playground" if r.has_point(PLAYGROUND.get_center()) else "houses"
 			blocks.append({"rect": r, "kind": kind})
 			rects.append(r.grow(-SIDEWALK))
-	# across the Schulstraße: one long row with the ice-cream parlour and the school
-	var south := Rect2(-EDGE, SCHUL_Z + SCHUL_W * 0.5, EDGE * 2.0, 50.0)
+	# across the Schulstraße: one long row with the ice-cream parlour and the school, and the
+	# footpath to the park between two of its lots
+	var south := Rect2(-EDGE, SCHUL_Z + SCHUL_W * 0.5, EDGE * 2.0, SOUTH_ROW)
 	blocks.append({"rect": south, "kind": "houses"})
-	rects.append(south.grow(-SIDEWALK))
+	var lots := south.grow(-SIDEWALK)
+	rects.append(Rect2(lots.position.x, lots.position.y, GATE_X - GATE_HALF - lots.position.x, lots.size.y))
+	rects.append(Rect2(GATE_X + GATE_HALF, lots.position.y, lots.end.x - GATE_X - GATE_HALF, lots.size.y))
 
 
 func _lay_out_green() -> void:
@@ -480,10 +508,66 @@ func _lay_out_square() -> void:
 		circles.append(t)
 
 
+## Gravel paths, the pond, benches, trees and hedges round the park. People walk along the back of
+## the south row and along the south path; the Radweg is for bikes.
+func _lay_out_park() -> void:
+	blocks.append({"rect": PARK, "kind": "park"})
+	var front := PARK.position.y - SOUTH_ROW + SIDEWALK  # the lots of the south row, front and back
+	var back := PARK.position.y - SIDEWALK
+	var bike_n := RADWEG_Z - RADWEG_W * 0.5
+	var bike_s := RADWEG_Z + RADWEG_W * 0.5
+	park_paths.append(Rect2(-EDGE, back, EDGE * 2.0, SIDEWALK))
+	park_paths.append(Rect2(GATE_X - GATE_HALF, front, GATE_HALF * 2.0, bike_n - front))
+	park_paths.append(Rect2(POND.x - PATH_W * 0.5, bike_s, PATH_W, POND.y - POND.z - RING * 0.5 - bike_s))
+	park_paths.append(Rect2(-EDGE, SOUTH_PATH_Z - PATH_W * 0.5, EDGE * 2.0, PATH_W))
+	circles.append(POND)
+	# a hedge behind the lots, open at the footpath, and round the walkable part of the park
+	var first := hedges.size()
+	var hz := back - 0.8
+	_line_with_gaps(-EDGE, EDGE, [GATE_X], GATE_HALF, func(a: float, b: float):
+		hedges.append(Rect2(a, hz, b - a, 0.8)))
+	for x in [BOUNDS.position.x - 0.8, BOUNDS.end.x]:
+		hedges.append(Rect2(x, PARK.position.y, 0.8, bike_n - 1.0 - PARK.position.y))
+		hedges.append(Rect2(x, bike_s + 1.0, 0.8, BOUNDS.end.y + 0.8 - bike_s - 1.0))
+	hedges.append(Rect2(BOUNDS.position.x - 0.8, BOUNDS.end.y, BOUNDS.size.x + 1.6, 0.8))
+	for h in hedges.slice(first):
+		rects.append(h)
+	# benches round the pond, facing the water, and along the south path, facing it
+	for k in [0.15, 0.5, 0.85, 1.15, 1.85]:
+		var a: float = PI * k
+		var at := Vector3(POND.x + cos(a) * (POND.z + RING + 0.9), SIDEWALK_Y, POND.y + sin(a) * (POND.z + RING + 0.9))
+		benches.append({"pos": at, "yaw": atan2(POND.x - at.x, POND.y - at.z)})
+	for x in [-70.0, -38.0, 44.0, 76.0]:
+		benches.append({"pos": Vector3(x, SIDEWALK_Y, SOUTH_PATH_Z + PATH_W * 0.5 + 0.7), "yaw": PI})
+	for b in benches:
+		circles.append(Vector3(b.pos.x, b.pos.z, 0.9))
+	# trees on the grass, clear of the paths, the Radweg and the pond
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 166
+	var lawn := Rect2(BOUNDS.position.x + 3.0, PARK.position.y + 2.0, BOUNDS.size.x - 6.0, BOUNDS.end.y - 3.0 - PARK.position.y)
+	var tries := 0
+	var planted := 0
+	while planted < 34 and tries < 600:
+		tries += 1
+		var t := Vector2(rng.randf_range(lawn.position.x, lawn.end.x), rng.randf_range(lawn.position.y, lawn.end.y))
+		var free := absf(t.y - RADWEG_Z) > RADWEG_W * 0.5 + 3.5
+		for r in park_paths:
+			free = free and not r.grow(2.5).has_point(t)
+		free = free and t.distance_to(Vector2(POND.x, POND.y)) > POND.z + RING + 4.0
+		for b in benches:
+			free = free and t.distance_to(Vector2(b.pos.x, b.pos.z)) > 3.0
+		for o in trees.slice(trees.size() - planted):
+			free = free and t.distance_to(Vector2(o.x, o.y)) > 7.0
+		if free:
+			trees.append(Vector3(t.x, t.y, 0.5))
+			circles.append(Vector3(t.x, t.y, 0.5))
+			planted += 1
+
+
 func _lay_out_lamps() -> void:
 	# one side of each residential street, every 32 m, away from the crossings
 	for r in roads:
-		if r.is_main():
+		if r.is_main() or r.is_bike():
 			continue
 		var side := 1.0 if r.along_x else -1.0
 		var s := r.from + 9.0

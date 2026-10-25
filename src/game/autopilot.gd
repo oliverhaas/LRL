@@ -2,12 +2,15 @@ class_name Autopilot
 extends RefCounted
 ## Scripted walking for demos, screenshots and tests. Each step sets a move and/or a yaw and lasts for
 ## some seconds, walks to a point (within "near", default 0.4 m), or waits until `check` says it may
-## go on ("zebra", "green", "driveway", "raser").
+## go on ("zebra", "green", "driveway", "raser", "radweg"). A wait with "relook" (the yaw across the
+## street) that took longer than RELOOK_SEC looks left, right, left again and waits again, so the
+## looks are fresh when it goes.
 
 const Y := TownMap.SIDEWALK_Y
 ## How far the head turns for a look: well past LookCheck.TURN_DEG, and short of 90 degrees so the
 ## swing from one side to the other always passes the front, never the back.
 const LOOK := 1.4
+const RELOOK_SEC := 1.5
 ## The way through each errand: points to walk to, and kerbs where to look (the yaw that faces
 ## straight across the street).
 const ROUTES := [
@@ -35,7 +38,11 @@ const ROUTES := [
 	[{"to": Vector3(-31.0, Y, 118.6)}, {"to": Vector3(-30.0, Y, 119.6)}, {"yaw": PI, "sec": 0.5},
 		{"wait": "green", "yaw": PI}, {"look": PI}, {"wait": "raser", "yaw": PI}, {"to": Vector3(-30.0, Y, 128.6)},
 		{"to": Vector3(-39.8, Y, 129.6)}],
-	[{"to": Vector3(-31.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 128.4)}, {"yaw": 0.0, "sec": 0.5},
+	[{"to": Vector3(8.0, Y, 129.4)}, {"to": Vector3(8.0, Y, 164.0)}, {"wait": "radweg", "yaw": PI}, {"look": PI},
+		{"wait": "radweg", "yaw": PI, "relook": PI}, {"to": Vector3(8.0, Y, 168.2)}, {"to": Vector3(8.0, Y, 179.0)}],
+	[{"to": Vector3(8.0, Y, 168.0)}, {"wait": "radweg", "yaw": 0.0}, {"look": 0.0},
+		{"wait": "radweg", "yaw": 0.0, "relook": 0.0}, {"to": Vector3(8.0, Y, 163.8)}, {"to": Vector3(8.0, Y, 129.4)},
+		{"to": Vector3(-30.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 128.4)}, {"yaw": 0.0, "sec": 0.5},
 		{"wait": "green", "yaw": 0.0}, {"to": Vector3(-30.0, Y, 119.6)}, {"to": Vector3(-4.3, Y, 118.6)},
 		{"to": Vector3(-4.3, Y, 72.8)},
 		{"to": Vector3(-30.0, Y, 72.8)}, {"to": Vector3(-30.0, Y, 71.4), "near": 0.1},
@@ -79,6 +86,11 @@ func tick(player: Player, dt: float) -> void:
 		finished = check.is_valid() and check.call(s.wait)
 	if s.has("sec"):
 		finished = finished or _t >= s.sec
+	if finished and s.has("relook") and _t > RELOOK_SEC:
+		var again := look_steps(s.relook)
+		again.append(s)
+		for k in again.size():
+			steps.insert(_i + 1 + k, again[k])
 	if finished:
 		_i += 1
 		_t = 0.0

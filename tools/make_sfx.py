@@ -194,6 +194,34 @@ def city_loop():
     return x[:-fade]
 
 
+def bell():
+    """A bicycle bell: two quick rings, each a few hammer strikes on a ringing metal dome."""
+    t = t_axis(1.3)
+    x = np.zeros_like(t)
+    partials = [(1.0, 1.0, 5.0), (1.47, 0.6, 7.0), (2.09, 0.4, 10.0), (2.56, 0.25, 13.0)]
+    for start in [0.0, 0.035, 0.07, 0.3, 0.335, 0.37]:
+        k = t >= start
+        u = t[k] - start
+        hit = np.zeros_like(u)
+        for ratio, amp, decay in partials:
+            hit += amp * np.sin(2 * np.pi * 2350 * ratio * u) * np.exp(-u * decay)
+        x[k] += hit
+    return x * env(len(t), 0.001, 0.2)
+
+
+def quack():
+    """Two duck quacks: a nasal buzz that drops in pitch."""
+    parts = []
+    for f0, ln in [(330, 0.17), (300, 0.2)]:
+        t = t_axis(ln)
+        f = f0 * (1.0 - 0.35 * t / ln)
+        x = osc(f, "saw") + 0.5 * osc(f * 2.0, "square")
+        x = bandpass(x, 700, 1900, 2) + 0.3 * bandpass(x, 2400, 3200, 2)
+        parts.append(x * env(len(t), 0.01, 0.06))
+        parts.append(np.zeros(int(SR * 0.08)))
+    return np.concatenate(parts)
+
+
 def main():
     save("horn_car", horn_car())
     save("horn_truck", horn_truck())
@@ -212,6 +240,8 @@ def main():
     save("engine_loop", engine_loop(), 0.8)
     save("city_loop", city_loop(), 0.5)
     save("reverse_beep", reverse_beep(), 0.5)
+    save("bell", bell(), 0.6)
+    save("quack", quack(), 0.7)
     print("wrote", len(list(OUT.glob("*.wav"))), "sounds to", OUT)
 
 

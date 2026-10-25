@@ -11,7 +11,8 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   green without looking), `--mission=N`, `--place=x,z,yawdeg` and `--go` start anywhere,
   `--punish=<id>` fixes the punisher, `--traffic=0` empties the streets.
 - The town without the game: `SCENE=res://tools/town_view.tscn tools/screenshot.sh OUT 5 --
-  --cam=x,y,z,yawdeg,pitchdeg`.
+  --cam=x,y,z,yawdeg,pitchdeg` (pitch -89.5 for straight down, -90 renders nothing); `--bikes=x,z`
+  puts a town bike and a racing bike there.
 - Every game run started by an agent is muted (`--audio-driver Dummy`, `--mute`); the user works on
   this machine.
 - Commit to main, no attribution lines.
@@ -27,7 +28,10 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `Ball.PATH`, lies at `Ball.REST`; a goal with `"ball": true` waits for it to lie there and picks
   it up (it then rides on the camera). `pedestrians.gd` walks people along `map.walkways()`; they
   step round `player` and wait where `halt` says (main: in front of the driveway while a car backs
-  out).
+  out). The park behind the school row (`TownMap.PARK`) holds the Radweg (`map.radweg`, a Road of
+  Kind BIKE, last in `map.roads`, level with the paths: vehicles ride at `road.surface()`), gravel
+  paths, the pond (`TownMap.POND`) and benches; `ducks.gd` paddles on it, `feed(p)` on a goal with
+  `"ducks": true`. `bike.gd` is a bicycle with a rider from simple shapes.
 - `src/player/player.gd`: first-person walker without physics; `map.walk()` keeps it out of lots.
   `force_look_at(node, height)` turns the head to a node (null lets go); walking still works.
 - `src/traffic/`: cars follow point paths; `traffic.gd` plans turns at junctions and reserves them.
@@ -39,6 +43,9 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `traffic.quiet_lane` (no new cars in that lane) and clears it, `signals.hold` keeps the cars'
   green until the lane is empty, at amber it comes via `traffic.send()` as a `reckless` car (stop
   gaps ignore it), and `vanish()` puffs it away. `signals.changed` fires on every light change.
+  Cyclists are Cars too (`setup_bike`, `car.bike`, a bell for a horn, a smaller `caution`); traffic
+  spawns them at both ends of the Radweg and `bike_coming(p, dist)` answers the autopilot's
+  `"radweg"` wait. The punisher's `RADWEG` list is the bike race (`abreast` riders per row).
   `signs.gd` (in `src/world/`) draws road signs and the little light man into images.
 - `src/game/`: missions (errands), look check, punisher, knockout, autopilot (`ROUTES`), puff, sfx.
   Autopilot `{"wait": "zebra"|"green"|"driveway"|"raser"}` steps stand still until
@@ -60,6 +67,9 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   speed.
 - New `class_name` scripts need `~/godot/godot --headless --path . --editor --quit` once before
   headless runs find them.
+- A wait step with `"relook": across` looks left, right, left again when the wait took longer than
+  `Autopilot.RELOOK_SEC`; use it where traffic does not stop for the child (the Radweg), or the
+  looks go stale (LookCheck.FRESH_SEC) before it goes.
 - Autopilot look spots must stand within `TownMap.CURB_ZONE` (1.3 m) of the kerb, or looks don't
   count. Looks turn 1.4 rad, never 90 degrees, so the swing never goes round the back. If the
   route arrives at a kerb facing away from the street, add `{"yaw": across, "sec": 1.2}` before

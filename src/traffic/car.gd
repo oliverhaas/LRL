@@ -2,7 +2,8 @@ class_name Car
 extends Node3D
 ## A car following a path through the streets. It keeps its distance to the car in front, slows down
 ## for bends, waits until a junction is free, and brakes for a person on the road ahead if it still
-## can; if it is too close to stop, it can't.
+## can; if it is too close to stop, it can't. A bike (setup_bike) is a cyclist on the Radweg: it rings
+## its bell instead of honking.
 
 const MODELS := ["sedan", "sedan-sports", "hatchback-sports", "suv", "suv-luxury", "taxi", "van", "police",
 	"delivery"]
@@ -36,6 +37,10 @@ var honked := false
 var hit_someone := false
 var halted := false
 var reckless := false  ## drives through red lights and zebra crossings
+var bike := false
+## A person on the road this far ahead (plus a metre per m/s) makes the driver stop, farther away
+## only slow down.
+var caution := 25.0
 
 var _wheels: Array[Node3D] = []
 var _wheel_r := 0.4
@@ -57,6 +62,20 @@ func setup(model: String, pos: Vector3, facing: Vector3, cruise_speed: float, sc
 	if model in TRUCKS:
 		half_length = 2.3 * scale_by / SCALE
 	half_width = 1.0 * scale_by / SCALE
+
+
+## A cyclist instead of a car. seed picks the bike and the rider.
+func setup_bike(pos: Vector3, facing: Vector3, cruise_speed: float, seed_value: int, racer := false) -> void:
+	cruise = cruise_speed
+	speed = cruise_speed
+	bike = true
+	caution = 8.0
+	half_length = Bike.BASE + Bike.WHEEL_R + 0.05
+	half_width = 0.35
+	add_child(Bike.new(racer, seed_value))
+	position = pos
+	heading = facing.normalized()
+	rotation.y = atan2(heading.x, heading.z)
 
 
 func add_point(p: Vector3, limit: float, mark := 0, new_cruise := 0.0) -> void:
@@ -108,8 +127,8 @@ func tick(dt: float, leader_gap: float, walker: Variant, owners: Dictionary) -> 
 		var d := l.x - half_length
 		if absf(l.y) < half_width + 1.0 and d > 0.0 and d < 45.0:
 			if d > stopping_distance() * 0.8 + 1.0 or speed < 1.0:
-				want = 0.0 if d < 25.0 + speed else want * 0.5
-				if not honked and d < 30.0:
+				want = 0.0 if d < caution + speed else want * 0.5
+				if not honked and d < caution + 5.0:
 					honk()
 	if hit_someone or halted:
 		want = 0.0
@@ -200,7 +219,7 @@ func release(owners: Dictionary) -> void:
 func honk() -> void:
 	honked = true
 	var p := AudioStreamPlayer3D.new()
-	p.stream = preload("res://assets/sfx/horn_car.wav")
+	p.stream = preload("res://assets/sfx/bell.wav") if bike else preload("res://assets/sfx/horn_car.wav")
 	p.unit_size = 8.0
 	p.volume_db = -4.0
 	add_child(p)
