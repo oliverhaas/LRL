@@ -7,8 +7,9 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 - Tests: `tools/run_tests.sh` (GUT, headless). Run before every commit.
 - Look at changes with `tools/screenshot.sh OUT.png TIMES [WxH] [-- game args]`: offscreen on the
   real GPU, sound always off, nothing on the user's screen, fps in the log.
-  `--demo=careless|careful|glance|straight` drives the player, `--mission=N`, `--place=x,z,yawdeg`
-  and `--go` start anywhere, `--punish=<id>` fixes the punisher, `--traffic=0` empties the streets.
+  `--demo=careless|careful|glance|straight|hasty` drives the player (hasty: careful, but goes at
+  green without looking), `--mission=N`, `--place=x,z,yawdeg` and `--go` start anywhere,
+  `--punish=<id>` fixes the punisher, `--traffic=0` empties the streets.
 - The town without the game: `SCENE=res://tools/town_view.tscn tools/screenshot.sh OUT 5 --
   --cam=x,y,z,yawdeg,pitchdeg`.
 - Every game run started by an agent is muted (`--audio-driver Dummy`, `--mute`); the user works on
@@ -33,12 +34,16 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `signals.gd` runs the zebra crossing and the pedestrian light on the Schulstraße: it gives cars a
   stop gap (same terms as the gap to the car in front) and builds the light. `ausparker.gd` is
   Paul's dad backing out of `TownMap.DRIVEWAY` on an errand with `"ausparken": true`; while it backs
-  it sits in `traffic.blockers` (cars keep their distance), then `traffic.adopt()` takes it over. `signs.gd` (in
-  `src/world/`) draws road signs and the little light man into images.
+  it sits in `traffic.blockers` (cars keep their distance), then `traffic.adopt()` takes it over.
+  `raser.gd` is the car that runs the red on an errand with `"raser": d`: `arm()` sets
+  `traffic.quiet_lane` (no new cars in that lane) and clears it, `signals.hold` keeps the cars'
+  green until the lane is empty, at amber it comes via `traffic.send()` as a `reckless` car (stop
+  gaps ignore it), and `vanish()` puffs it away. `signals.changed` fires on every light change.
+  `signs.gd` (in `src/world/`) draws road signs and the little light man into images.
 - `src/game/`: missions (errands), look check, punisher, knockout, autopilot (`ROUTES`), puff, sfx.
-  Autopilot `{"wait": "zebra"|"green"|"driveway"}` steps stand still until `autopilot.check` says go; tests that
-  drive careful routes over the Schulstraße set `check = game._may_cross`. A `"near"` on a `"to"`
-  step sets how close counts (default 0.4 m).
+  Autopilot `{"wait": "zebra"|"green"|"driveway"|"raser"}` steps stand still until
+  `autopilot.check` says go; tests that drive careful routes over the Schulstraße set
+  `check = game._may_cross`. A `"near"` on a `"to"` step sets how close counts (default 0.4 m).
 - `src/ui/`: HUD (errand title, compass, kerb chips, Hauptstraße warning, cards, lesson banner).
 
 ## Conventions and gotchas

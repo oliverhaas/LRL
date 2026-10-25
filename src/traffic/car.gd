@@ -35,6 +35,7 @@ var holds := -1  ## the junction this car has reserved
 var honked := false
 var hit_someone := false
 var halted := false
+var reckless := false  ## drives through red lights and zebra crossings
 
 var _wheels: Array[Node3D] = []
 var _wheel_r := 0.4
@@ -109,8 +110,7 @@ func tick(dt: float, leader_gap: float, walker: Variant, owners: Dictionary) -> 
 			if d > stopping_distance() * 0.8 + 1.0 or speed < 1.0:
 				want = 0.0 if d < 25.0 + speed else want * 0.5
 				if not honked and d < 30.0:
-					honked = true
-					_honk()
+					honk()
 	if hit_someone or halted:
 		want = 0.0
 	var rate := ACCEL
@@ -197,7 +197,8 @@ func release(owners: Dictionary) -> void:
 	holds = -1
 
 
-func _honk() -> void:
+func honk() -> void:
+	honked = true
 	var p := AudioStreamPlayer3D.new()
 	p.stream = preload("res://assets/sfx/horn_car.wav")
 	p.unit_size = 8.0

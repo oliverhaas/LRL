@@ -4,8 +4,9 @@ extends Node3D
 ## Oma and home again. At every kerb: look left, right, left, then cross. Step onto a street without
 ## looking and something absurd appears out of thin air and runs you over; set foot on the
 ## Hauptstraße and a whole herd comes. The Schulstraße is crossed only at the zebra crossing, once
-## the cars stand, or at the light on green. A car backing out of a driveway: wait. Either way a card
-## explains what went wrong, and you try that kerb again.
+## the cars stand, or at the light on green, and even at green only once every car has stopped. A
+## car backing out of a driveway: wait. Either way a card explains what went wrong, and you try that
+## kerb again.
 
 enum State { BRIEF, PLAY, DOOM, FLYING, LESSON, WIN }
 
@@ -18,6 +19,7 @@ const COLLECTOR_WARNING := "Schulstraße! Rüber nur am Zebrastreifen\noder an d
 const BLOCKED_HINT := "Die Autos verdecken die Sicht!\nGeh vor bis zur Kante."
 const PEEK_SPEED := 1.1  ## between parked cars the child inches forward
 const AUSPARKEN_WARNING := "Das Auto fährt rückwärts raus!\nBleib stehen und warte."
+const RASER_WARNING := "Das Auto hält nicht an!\nBleib stehen und warte."
 
 var state := State.BRIEF
 var map: TownMap
@@ -26,6 +28,7 @@ var player: Player
 var traffic: Traffic
 var ausparker: Ausparker
 var pedestrians: Pedestrians
+var raser: Raser
 var punisher: Punisher
 var knockout: Knockout
 var hud: Hud
@@ -71,6 +74,10 @@ func _ready() -> void:
 	ausparker = Ausparker.new(map, traffic)
 	add_child(ausparker)
 	ausparker.cleared.connect(_on_driveway_clear)
+	raser = Raser.new(map, traffic)
+	add_child(raser)
+	raser.passed.connect(_on_raser_passed)
+	traffic.signals.changed.connect(_on_light)
 	pedestrians.halt = func(p: Vector3) -> bool: return ausparker.blocking() and map.in_driveway_mouth(p, 0.3)
 	punisher = Punisher.new()
 	add_child(punisher)
@@ -117,6 +124,7 @@ func _brief(i: int, title: String, lines: String, good: bool) -> void:
 	ausparker.armed = missions[i].get("ausparken", false)
 	if ausparker.armed:
 		ausparker.reset()
+	raser.arm(missions[i].get("raser", 0))
 	_show_goal()
 	state = State.BRIEF
 	player.controls = false
@@ -164,6 +172,8 @@ func _retry() -> void:
 	_respawn(p, atan2(-face.x, -face.z))
 	if _cause.kind == "ausparken":
 		ausparker.reset()
+	elif _cause.kind == "raser":
+		raser.arm(raser.dir)
 	if autopilot:
 		_start_autopilot()
 	_go()
@@ -176,10 +186,13 @@ func _start_autopilot() -> void:
 
 
 ## For the autopilot: "zebra" once no car is coming to the zebra crossing, "green" on the green man,
-## "driveway" once the car backing out is off the sidewalk.
+## "driveway" once the car backing out is off the sidewalk, "raser" once the car running the red is
+## through.
 func _may_cross(what: String) -> bool:
 	if what == "green":
 		return traffic.signals.walk_ok()
+	if what == "raser":
+		return not raser.coming()
 	if what == "driveway":
 		return ausparker.state != Ausparker.State.PARKED and not ausparker.blocking()
 	return not traffic.signals.zebra_cars_coming(traffic.cars)
@@ -201,6 +214,7 @@ func tick(dt: float) -> void:
 		_watching_ball = false
 		if state == State.PLAY:
 			player.force_look_at(null)
+	raser.tick(dt)
 	traffic.tick(dt, player.position if state == State.PLAY or state == State.DOOM else null)
 	ausparker.tick(dt, player.position if state == State.PLAY else null)
 	punisher.tick(dt)
@@ -271,6 +285,9 @@ func _play(dt: float) -> void:
 		if at.get("kind", "") == "ampel":
 			if not traffic.signals.walk_ok():
 				_doom_rule("red", across)
+				return
+			if raser.coming():
+				_doom_raser(across)
 				return
 		elif _crossing != _curb_road:
 			_doom("left", 0, across)
@@ -350,6 +367,9 @@ func _update_hud(p: Vector3) -> void:
 	hud.show_light(ampel, traffic.signals.walk_ok(), traffic.signals.requested)
 	if _crossing == null and ausparker.blocking() and ausparker.car.position.distance_to(p) < 16.0:
 		hud.warn(AUSPARKEN_WARNING)
+		hud.show_curb(false, 0, false, "")
+	elif ampel and raser.coming() and traffic.signals.walk_ok() and player.look_dir().dot(raser.from_dir()) > 0.5:
+		hud.warn(RASER_WARNING)
 		hud.show_curb(false, 0, false, "")
 	elif off_road and _curb_road.is_main():
 		hud.warn(MAIN_WARNING)
@@ -467,6 +487,30 @@ func _on_driveway_clear() -> void:
 		hud.hint("Jetzt ist der Weg frei!", 2.5)
 
 
+## Went at green while the car running the red was still coming: it vanishes, and from where it came
+## comes something else.
+func _doom_raser(across: Vector3) -> void:
+	var e := Punisher.find(Args.value("punish"))
+	if e.is_empty() or e.has("count"):
+		e = punisher.pick()
+	var side_dir := raser.from_dir()
+	raser.vanish()
+	_summon(e, side_dir, Punisher.SPAWN_DIST, 28.0)
+	_cause = {"kind": "raser", "entry": e, "side_dir": side_dir, "road": _crossing, "across": across,
+		"from": _last_off_road}
+
+
+func _on_light(light: Signals.Light) -> void:
+	if light == Signals.Light.WALK and raser.dir != 0 and state == State.PLAY and \
+			_at_crossing.get("kind", "") == "ampel":
+		hud.hint("Grün! Aber halten wirklich alle Autos?", 3.0)
+
+
+func _on_raser_passed() -> void:
+	if state == State.PLAY and _at_crossing.get("kind", "") == "ampel":
+		hud.hint("Der war viel zu schnell! Jetzt stehen alle.", 3.0)
+
+
 func _summon(e: Dictionary, side_dir: Vector3, dist: float, clear_reach: float, backwards := false) -> void:
 	state = State.DOOM
 	player.controls = false
@@ -496,6 +540,8 @@ func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
 		words = ["DER BALL!", "Nie hinterherrennen"]
 	elif _cause.kind == "ausparken":
 		words = ["RÜCKWÄRTS!", "Weißes Licht: warten"]
+	elif _cause.kind == "raser":
+		words = ["AUCH BEI GRÜN!", "Erst gucken, dann gehen"]
 	_knock(-side_dir, e.speed, side_dir, words, _cause.kind == "main")
 
 
@@ -563,6 +609,9 @@ func _lesson() -> void:
 		elif _cause.kind == "ausparken":
 			lines = "Hinten am Auto war weißes Licht.\nUnd rückwärts raus kam %s!" % name_text
 			rule = "Weißes Licht am Auto? Stehen bleiben!\nWarte, bis es weggefahren ist."
+		elif _cause.kind == "raser":
+			lines = "Grün war an, aber ein Auto hielt nicht an.\nUnd statt dem Auto kam %s!" % name_text
+			rule = "Auch bei Grün: erst gucken!\nGeh erst, wenn alle Autos stehen."
 		else:
 			var word := "links" if _cause.side == "left" else "rechts"
 			if _cause.side == "left" and _cause.step == 2:
@@ -578,7 +627,7 @@ func _win() -> void:
 	state = State.WIN
 	player.controls = false
 	hud.show_play(false)
-	var lines := "Brötchen, Ball, Bonbons, Geschenk, Eis, Oma, Brief:\nalles geschafft und heil wieder zu Hause."
+	var lines := "Brötchen, Ball, Bonbons, Geschenk, Eis, Oma,\nTurnbeutel und Brief: alles geschafft\nund heil wieder zu Hause."
 	if knocks > 0:
 		lines += "\n\nUnterwegs umgefahren: %d-mal" % knocks
 	hud.show_card("Geschafft!", lines, "Links, rechts, links: du kannst das!", "Enter oder A: Nochmal", true)

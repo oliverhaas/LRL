@@ -100,6 +100,24 @@ and children want to see it again.
 - Pedestrians now step round the child (also when it comes up behind them) and stop if there is
   no room. They wait in front of the driveway too while the car backs out.
 
+## Part 7: Rot-Raser
+
+- A new errand 9, Zur Schule: Lena forgot her gym bag at Oma's, and the child takes it over the
+  Schulstraße to the school, at the pedestrian light. Home is now errand 10, from the school.
+- At green a red sports car still comes down the near lane, much too fast, honks and goes through
+  the red. While it comes, the HUD says "Das Auto hält nicht an! Bleib stehen und warte." (when
+  the child looks its way); at green first "Grün! Aber halten wirklich alle Autos?", after it
+  "Der war viel zu schnell! Jetzt stehen alle."
+- So that it has a free lane, no other car comes into that lane on this errand, the cars in it
+  go away while the errand card is up, and the light keeps the cars' green until the lane is
+  empty. The car adapts its speed so it is at the crossing 1.6 s after the green man.
+- Stepping out while it still comes is "AUCH BEI GRÜN!": the car vanishes in a puff and the
+  punisher comes from its side. The lesson: "Auch bei Grün: erst gucken! Geh erst, wenn alle Autos
+  stehen."
+- Knocked over, the child is back at the kerb and the car comes again at the next green.
+
 ## Later lessons (ideas)
 
-- Traffic lights: the car that runs a late amber.
+- Radweg: a bike rings on the red strip of the sidewalk; look before stepping onto it.
+- Abbiegen: a car turns into the side street while the child crosses at the corner.
+- Spielstraße: walking pace and children on the street, but cars still come.

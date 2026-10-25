@@ -78,6 +78,7 @@ func show_play(on: bool) -> void:
 		_curb.visible = false
 		_light.visible = false
 		_warning.visible = false
+		_hint_time = 0.0
 
 
 ## The errand in the top left corner: what to do, and where to go now.

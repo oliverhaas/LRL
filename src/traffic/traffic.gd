@@ -25,6 +25,9 @@ var owners := {}
 
 var _main_timers := {}
 var _collector_timers := {1: 0.0, -1: 2.0}
+## No new cars come into the Schulstraße driving this way, from its ends or the side streets (+1
+## east, -1 west; 0: both come).
+var quiet_lane := 0
 var _spawn_timer := 0.0
 ## Cars that traffic does not drive but must keep clear of (one backing out of a driveway).
 var blockers: Array[Car] = []
@@ -94,10 +97,15 @@ func make_way(p: Vector3, reach := 28.0) -> void:
 	halted = true
 	for c in cars.duplicate():
 		if Vector2(c.position.x - p.x, c.position.z - p.z).length() < reach:
-			var puff := preload("res://src/game/puff.gd").new()
-			add_child(puff)
-			puff.global_position = c.position + Vector3(0, 1.2, 0)
-			_remove(c)
+			puff_away(c)
+
+
+## Takes a car off the street in a puff.
+func puff_away(c: Car) -> void:
+	var puff := preload("res://src/game/puff.gd").new()
+	add_child(puff)
+	puff.global_position = c.position + Vector3(0, 1.2, 0)
+	remove(c)
 
 
 func tick(dt: float, walker: Variant) -> void:
@@ -110,7 +118,7 @@ func tick(dt: float, walker: Variant) -> void:
 		c.tick(dt, minf(_leader_gap(c), signals.stop_gap(c)), on_road, owners)
 	for c in cars.duplicate():
 		if c.path.is_empty() and c.leaving:
-			_remove(c)
+			remove(c)
 		elif not c.leaving and c.path_left() < Car.LOOKAHEAD + 10.0:
 			_extend(c)
 
@@ -136,7 +144,7 @@ func _spawn_more(dt: float) -> void:
 		if _collector_timers[d] <= 0.0:
 			_collector_timers[d] = rng.randf_range(COLLECTOR_GAP[0], COLLECTOR_GAP[1])
 			var s := col.from if d > 0 else col.to
-			if not _near_car(col.point(s, col.lane_offset(d)), 14.0):
+			if d != quiet_lane and not _near_car(col.point(s, col.lane_offset(d)), 14.0):
 				_spawn_collector(d, s)
 	_spawn_timer -= dt
 	if _spawn_timer <= 0.0 and _residential_count() < RESIDENTIAL_CARS:
@@ -190,6 +198,16 @@ func _make_car(model: String, p: Vector3, facing: Vector3, cruise: float, scale_
 	return c
 
 
+## A car straight along r from s to the end of the map, at speed: it turns nowhere and reserves no
+## junctions.
+func send(model: String, r: Road, d: int, s: float, speed: float) -> Car:
+	var lane := r.lane_offset(d)
+	var c := _make_car(model, r.point(s, lane, TownMap.ROAD_Y), r.axis() * d, speed)
+	c.add_point(r.point(r.to if d > 0 else r.from, lane, TownMap.ROAD_Y), speed + 4.0)
+	c.leaving = true
+	return c
+
+
 ## Takes over a car that came onto the street by itself: from s on road r, driving way d, it
 ## carries on like any other.
 func adopt(c: Car, r: Road, d: int, s: float) -> void:
@@ -201,7 +219,8 @@ func adopt(c: Car, r: Road, d: int, s: float) -> void:
 	_extend(c)
 
 
-func _remove(c: Car) -> void:
+## Takes the car off the streets at once.
+func remove(c: Car) -> void:
 	c.release(owners)
 	signals.forget(c)
 	cars.erase(c)
@@ -242,7 +261,8 @@ func _extend(c: Car) -> void:
 	var may_turn := not (r.is_collector() and _residential_count() >= RESIDENTIAL_CARS)
 	for od in [1, -1]:
 		var exit_s: float = r.centre + od * (r.width * 0.5 + 2.0)
-		if may_turn and exit_s > other.from and exit_s < other.to:
+		var quiet: bool = other.is_collector() and od == quiet_lane
+		if may_turn and not quiet and exit_s > other.from and exit_s < other.to:
 			options.append(od)
 	if options.is_empty():
 		c.leaving = true

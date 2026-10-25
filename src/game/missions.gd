@@ -3,7 +3,8 @@ extends RefCounted
 ## The errands of the day, in order. Each starts at a door and ends at another; on the way there may
 ## be a stop first (onto the footbridge, to a crossing, to the ball). The texts are for the cards and
 ## the goal panel. "ball": Mats kicks his ball onto the street when the errand starts. "ausparken":
-## Paul's dad backs his car out of the driveway when the child comes along.
+## Paul's dad backs his car out of the driveway when the child comes along. "raser": the way (+1
+## east, -1 west) a car comes that runs the red at the pedestrian light.
 
 
 static func all(map: TownMap) -> Array:
@@ -97,11 +98,24 @@ static func all(map: TownMap) -> Array:
 			"done": "Oma hat Kuchen gebacken!",
 		},
 		{
-			"title": "Ab nach Hause",
+			"title": "Zur Schule",
 			"start": "oma",
-			"lines": "Oma gibt dir einen Brief für den Briefkasten mit.\nAm Birkenweg parken viele Autos.",
+			"lines": "Lena hat ihren Turnbeutel bei Oma vergessen.\nBring ihn zur Schule, gleich drüben an der Ampel.",
+			"rule": "Auch bei Grün: erst gucken!\nGeh erst, wenn alle Autos stehen.",
+			"raser": -1,
+			"goals": [
+				{"pos": Vector3(ampel_x, y, north_kerb), "text": "Zur Ampel"},
+				{"pos": s.schule.door, "text": "Zur Schule"},
+			],
+			"done": "Lena freut sich: Jetzt kann sie mitturnen!",
+		},
+		{
+			"title": "Ab nach Hause",
+			"start": "schule",
+			"lines": "Oma hat dir einen Brief für den Briefkasten mitgegeben.\nAm Birkenweg parken viele Autos.",
 			"rule": "Parkende Autos? Erst vor bis zur Kante.\nDann links, rechts, links!",
 			"goals": [
+				{"pos": Vector3(ampel_x, y, south_kerb), "text": "Zur Ampel"},
 				{"pos": s.briefkasten.door, "text": "Zum Briefkasten"},
 				{"pos": s.zuhause.door, "text": "Nach Hause"},
 			],

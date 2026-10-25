@@ -5,6 +5,8 @@ extends Node3D
 ## turns red for the cars a little after a child comes to it (the button presses itself), shows the
 ## green man for a while, and gives the road back to the cars.
 
+signal changed(light: Light)
+
 enum Light { CARS_GREEN, CARS_AMBER, ALL_RED, WALK, CLEAR, CARS_READY }
 
 const NEXT := {Light.CARS_AMBER: Light.ALL_RED, Light.ALL_RED: Light.WALK, Light.WALK: Light.CLEAR,
@@ -20,6 +22,7 @@ const LOOK_AHEAD := 45.0
 var map: TownMap
 var light := Light.CARS_GREEN
 var requested := false
+var hold := false  ## keeps the cars' green although someone pressed the button
 ## A child is waiting at the zebra crossing, or on it.
 var zebra_wanted := false
 
@@ -69,7 +72,7 @@ func tick(dt: float, walker: Variant) -> void:
 	_t += dt
 	if light == Light.CARS_GREEN:
 		_request_t += dt
-		if requested and _request_t >= REQUEST_DELAY and _t >= MIN_GREEN:
+		if requested and _request_t >= REQUEST_DELAY and _t >= MIN_GREEN and not hold:
 			_switch(Light.CARS_AMBER)
 	elif _t >= DURATION[light]:
 		_switch(NEXT[light])
@@ -81,6 +84,7 @@ func _switch(l: Light) -> void:
 	if l == Light.WALK:
 		requested = false
 	_show()
+	changed.emit(l)
 
 
 ## Free road to the stop line of a closed crossing ahead, for a car on the Schulstraße, in the same
@@ -88,7 +92,7 @@ func _switch(l: Light) -> void:
 ## one that has started to stop sees it through.
 func stop_gap(c: Car) -> float:
 	var road := map.collector
-	if not road.contains(c.position) or absf(c.heading.x) < 0.9:
+	if c.reckless or not road.contains(c.position) or absf(c.heading.x) < 0.9:
 		_stopping.erase(c)
 		return INF
 	var d := signf(c.heading.x)

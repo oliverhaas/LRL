@@ -2,7 +2,7 @@ class_name Autopilot
 extends RefCounted
 ## Scripted walking for demos, screenshots and tests. Each step sets a move and/or a yaw and lasts for
 ## some seconds, walks to a point (within "near", default 0.4 m), or waits until `check` says it may
-## go on ("zebra", "green", "driveway").
+## go on ("zebra", "green", "driveway", "raser").
 
 const Y := TownMap.SIDEWALK_Y
 ## How far the head turns for a look: well past LookCheck.TURN_DEG, and short of 90 degrees so the
@@ -32,7 +32,12 @@ const ROUTES := [
 	[{"to": Vector3(38.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 128.4)},
 		{"yaw": 0.0, "sec": 0.5}, {"wait": "green", "yaw": 0.0}, {"to": Vector3(-30.0, Y, 119.6)},
 		{"to": Vector3(-46.3, Y, 118.4)}],
-	[{"to": Vector3(-44.0, Y, 118.6)}, {"to": Vector3(-4.3, Y, 118.6)}, {"to": Vector3(-4.3, Y, 72.8)},
+	[{"to": Vector3(-31.0, Y, 118.6)}, {"to": Vector3(-30.0, Y, 119.6)}, {"yaw": PI, "sec": 0.5},
+		{"wait": "green", "yaw": PI}, {"look": PI}, {"wait": "raser", "yaw": PI}, {"to": Vector3(-30.0, Y, 128.6)},
+		{"to": Vector3(-39.8, Y, 129.6)}],
+	[{"to": Vector3(-31.0, Y, 129.4)}, {"to": Vector3(-30.0, Y, 128.4)}, {"yaw": 0.0, "sec": 0.5},
+		{"wait": "green", "yaw": 0.0}, {"to": Vector3(-30.0, Y, 119.6)}, {"to": Vector3(-4.3, Y, 118.6)},
+		{"to": Vector3(-4.3, Y, 72.8)},
 		{"to": Vector3(-30.0, Y, 72.8)}, {"to": Vector3(-30.0, Y, 71.4), "near": 0.1},
 		{"to": Vector3(-30.0, Y, 70.6), "near": 0.1}, {"look": 0.0}, {"to": Vector3(-30.0, Y, 64.0)},
 		{"to": Vector3(-4.3, Y, 64.0)}, {"to": Vector3(-4.9, Y, 42.4)}],
@@ -81,15 +86,16 @@ func tick(player: Player, dt: float) -> void:
 
 ## The autopilot for --demo=<kind> on errand i, or null:
 ## careful walks the route and looks left, right, left at every kerb; careless walks it without
-## looking or waiting; glance walks to the first kerb and looks left only; straight just walks ahead.
+## looking or waiting; hasty waits for the light but goes at green without looking; glance walks to
+## the first kerb and looks left only; straight just walks ahead.
 static func demo(kind: String, i: int) -> Autopilot:
 	if kind == "straight":
 		return Autopilot.new([{"move": Vector2(0, 1), "sec": 60.0}])
-	if kind not in ["careful", "careless", "glance"]:
+	if kind not in ["careful", "careless", "hasty", "glance"]:
 		return null
 	var out := []
 	for node in ROUTES[i]:
-		if node.has("wait") and kind != "careful":
+		if node.has("wait") and kind != "careful" and not (kind == "hasty" and node.wait == "green"):
 			continue
 		if not node.has("look"):
 			out.append(node)

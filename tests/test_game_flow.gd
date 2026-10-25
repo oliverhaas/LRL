@@ -3,7 +3,7 @@ extends GutTest
 ## careful runs every errand, the Hauptstraße always ends badly and the bridge is the way over. The
 ## Schulstraße only at the zebra (after looking) or at the light on green. Between parked cars,
 ## looking counts only from their edge. Mats's ball rolls onto the street: never run after it. A car
-## backing out of a driveway: wait until it is gone.
+## backing out of a driveway: wait until it is gone. A car running the red: at green, still look.
 
 const MainScene := preload("res://src/main.tscn")
 const MainScript := preload("res://src/main.gd")
@@ -285,3 +285,56 @@ func test_walking_behind_the_car_backing_out() -> void:
 	assert_almost_eq(game.player.position.z, 84.4, 0.3, "back on the sidewalk before the driveway")
 	game.tick(DT)
 	assert_eq(game.ausparker.state, Ausparker.State.LIGHTS, "and out it comes again")
+
+
+func test_at_green_wait_for_the_car_that_does_not_stop() -> void:
+	game.start_mission(8)
+	game.autopilot = Autopilot.demo("careful", 8)
+	game.autopilot.check = game._may_cross
+	assert_true(_run_until(MainScript.State.PLAY, 3.0))
+	var came := false
+	var gone := false
+	var t := 0.0
+	while t < 60.0 and game.state == MainScript.State.PLAY:
+		game.tick(DT)
+		t += DT
+		came = came or game.raser.coming()
+		gone = gone or game.raser.state == Raser.State.GONE
+	assert_true(came, "a car ran the red")
+	assert_true(gone, "and was through before the child went")
+	assert_eq(game.state, MainScript.State.BRIEF, "at school")
+	assert_eq(game.knocks, 0)
+
+
+func test_going_at_green_without_looking() -> void:
+	game.start_mission(8)
+	game.autopilot = Autopilot.demo("hasty", 8)
+	game.autopilot.check = game._may_cross
+	assert_true(_run_until(MainScript.State.DOOM, 40.0))
+	assert_eq(game._cause.kind, "raser")
+	assert_true(game.traffic.signals.walk_ok(), "it was green")
+	assert_null(game.raser.car, "the car went up in a puff")
+	assert_true(_run_until(MainScript.State.LESSON, 15.0))
+	game.confirm()
+	assert_almost_eq(game.player.position.z, 119.6, 0.3, "back at the kerb")
+	assert_eq(game.raser.state, Raser.State.IDLE, "and it will come again")
+
+
+func test_the_light_waits_until_the_lane_is_clear() -> void:
+	game.start_mission(8)
+	game.confirm()
+	var blocker: Car = game.traffic.send("sedan", game.map.collector, -1, 10.0, 0.0)
+	blocker.speed = 0.0
+	blocker.halted = true
+	_place(-30.0, 119.6, PI)
+	for i in int(12.0 / DT):
+		game.tick(DT)
+	assert_eq(game.traffic.signals.light, Signals.Light.CARS_GREEN, "a car stands in its lane")
+	game.traffic.puff_away(blocker)
+	var t := 0.0
+	while t < 5.0 and game.traffic.signals.light == Signals.Light.CARS_GREEN:
+		game.tick(DT)
+		t += DT
+	assert_eq(game.traffic.signals.light, Signals.Light.CARS_AMBER)
+	game.tick(DT)
+	assert_true(game.raser.coming(), "and off it goes")
