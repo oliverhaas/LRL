@@ -175,6 +175,7 @@ func _building_row(side: int, front: float, names: Array, s: float, leave_shop: 
 			continue
 		var z := front - box.position.z if side > 0 else -front - box.end.z
 		n.position = Vector3(x - box.position.x, 0, z)
+		Facades.paint(n, int(x * 31.0 + front * 7.0 + side * 3.0), true)
 		x += w + 0.2
 
 

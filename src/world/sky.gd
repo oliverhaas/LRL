@@ -1,6 +1,6 @@
 extends Node3D
-## Sunny afternoon: procedural sky, a warm sun with soft shadows, ambient occlusion and a light
-## haze that hides the far ends of the street.
+## Sunny afternoon: procedural sky, a warm sun with soft shadows, ambient occlusion and distance fog
+## that only touches the far ends of the streets.
 
 
 func _ready() -> void:
@@ -20,8 +20,8 @@ func _ready() -> void:
 	env.ambient_light_sky_contribution = 0.55
 	env.ambient_light_energy = 0.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 6.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_white = 8.0
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.2
@@ -29,12 +29,16 @@ func _ready() -> void:
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.04
+	# depth fog only far away: the near streets stay crisp, the far ends fade into the sky
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.74, 0.82, 0.92)
-	env.fog_density = 0.0045
-	env.fog_sky_affect = 0.15
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color(0.72, 0.82, 0.94)
+	env.fog_density = 1.0
+	env.fog_depth_begin = 90.0
+	env.fog_depth_end = 320.0
+	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
+	env.adjustment_saturation = 1.22
 	env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
