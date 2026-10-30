@@ -13,8 +13,8 @@ turn into your street: wait until it is round the corner. In the Spielstraße yo
 street, but when a car comes you go to the edge and let it pass. At the Radweg in the park
 you look too: bikes are quiet and fast. The big Hauptstraße you
 never cross on foot: there is a footbridge. Step onto the road without looking and something absurd
-appears out of thin air on the side you did not check (a garbage truck, the fire brigade, an
-elephant ...) and knocks you over. The camera pulls out of your eyes into a view from above, an
+appears in a puff just a few metres away on the side you did not check (a garbage truck, the fire
+brigade, an elephant ...) and knocks you over, unless you jump back in time. The camera pulls out of your eyes into a view from above, an
 arrow marks the side you missed, and a banner says what went wrong.
 
 ## Play
@@ -37,7 +37,7 @@ Hauptstraße `herde`, `konvoi`, `blaulicht`; on the Radweg `radrennen`; in the S
 `dampfwalze`, `schnecke`), `--mission=1..13` to start
 at an errand,
 `--place=x,z,yawdeg` to start somewhere else, `--go` to skip the errand card,
-`--demo=careless|careful|glance|straight|hasty|impatient` to let the autopilot walk.
+`--demo=careless|careful|glance|straight|hasty|impatient|dodge` to let the autopilot walk.
 
 ## Develop
 

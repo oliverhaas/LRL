@@ -16,7 +16,7 @@ const NEAR := 18.0  ## a child this close to the corner sets it off
 const LEAD := 5.0  ## it reaches the corner this long after the child comes to the kerb
 const DANGER := 30.0  ## this close to the child's crossing, along its way, it is too close to go
 const CORNER_REACH := 6.0  ## the side street's kerb this close to the Schulstraße is the corner
-const RUN_UP := 22.0  ## something else that comes instead starts this far before the corner
+const RUN_UP := 10.0  ## something else that comes instead starts this far before the corner
 
 var map: TownMap
 var traffic: Traffic

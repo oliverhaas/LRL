@@ -24,6 +24,7 @@ const RADWEG_CLEAR := 15.0  ## the autopilot crosses the Radweg while no bike is
 const ABBIEGER_WARNING := "Das Auto blinkt: Es biegt hier ab!\nBleib stehen und warte."
 const ABBIEGER_CLEAR := 30.0  ## the autopilot crosses the corner while no car comes this close to it
 const SPIEL_WARNING := "Ein Auto kommt!\nGeh an den Rand."
+const STALL_SEC := 1.5  ## after a mistake, standing about on the street this long brings it anyway
 
 var state := State.BRIEF
 var map: TownMap
@@ -59,6 +60,12 @@ var _watching_ball := false  ## the head follows the rolling ball
 var _crossing: Road  ## the street the player is walking on
 var _last_off_road := Vector3.ZERO
 var _cause := {}
+## A mistake was made: what comes once the child walks into its lane. {"e", "side_dir", "road", "reach",
+## "lane" (offset of the middle of its lane), "way" (+1 or -1: the way the child crosses, in
+## offsets), "t" (seconds since)}
+var _threat := {}
+var _was := Vector3.ZERO  ## where the child was a tick ago
+var _vel := Vector3.ZERO  ## how fast it walks, flat
 var _landed := false
 var _card_timer := 0.0
 var _brief_timer := 0.0
@@ -95,6 +102,7 @@ func _ready() -> void:
 	punisher = Punisher.new()
 	add_child(punisher)
 	punisher.hit.connect(_on_punisher_hit)
+	punisher.missed.connect(_on_punisher_missed)
 	knockout = Knockout.new()
 	knockout.map = map
 	add_child(knockout)
@@ -158,6 +166,9 @@ func _respawn(pos: Vector3, yaw: float) -> void:
 	traffic.halted = false
 	player.place(pos, yaw)
 	player.force_look_at(null)
+	_was = player.position
+	_vel = Vector3.ZERO
+	_threat = {}
 	player.camera.current = true
 	ball.visible = true
 	look.reset()
@@ -186,6 +197,14 @@ func _retry() -> void:
 	var face: Vector3 = _cause.get("face", _cause.across)
 	var p: Vector3 = map.walk(_cause.from - face * 0.6, Player.RADIUS, false)[0]
 	_respawn(p, atan2(-face.x, -face.z))
+	_rearm()
+	if autopilot:
+		_start_autopilot()
+	_go()
+
+
+## The car of the errand that the mistake was about comes again.
+func _rearm() -> void:
 	if _cause.kind == "ausparken":
 		ausparker.reset()
 	elif _cause.kind == "raser":
@@ -194,9 +213,6 @@ func _retry() -> void:
 		abbieger.reset()
 	elif _cause.kind == "spielstrasse":
 		anlieger.reset()
-	if autopilot:
-		_start_autopilot()
-	_go()
 
 
 func _start_autopilot() -> void:
@@ -251,9 +267,12 @@ func _physics_process(dt: float) -> void:
 
 
 func tick(dt: float) -> void:
-	if autopilot and state == State.PLAY:
+	if autopilot and (state == State.PLAY or state == State.DOOM):
 		autopilot.tick(player, dt)
 	player.tick(dt)
+	if dt > 0.0:
+		_vel = Vector3(player.position.x - _was.x, 0.0, player.position.z - _was.z) / dt
+	_was = player.position
 	ball.tick(dt)
 	if _watching_ball and ball.state != Ball.State.ROLLING:
 		_watching_ball = false
@@ -309,6 +328,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _play(dt: float) -> void:
 	var p := player.position
+	if not _threat.is_empty() and _threat_due(p, dt):
+		return
 	if ausparker.danger(p):
 		_doom_driveway(p)
 		return
@@ -529,7 +550,7 @@ func _doom(side: String, step: int, across: Vector3) -> void:
 		e = punisher.pick(Punisher.RADWEG)
 	elif e.is_empty() or e.has("abreast"):
 		e = punisher.pick()
-	_summon(e, side_dir, Punisher.SPAWN_DIST, 28.0)
+	_threaten(e, side_dir, 28.0)
 	_cause = {"kind": "radweg" if _crossing.is_bike() else "punish", "side": side, "step": step, "entry": e, "side_dir": side_dir, "road": _crossing,
 		"across": across, "from": _last_off_road}
 
@@ -541,7 +562,7 @@ func _doom_rule(kind: String, across: Vector3) -> void:
 	var e := Punisher.find(Args.value("punish"))
 	if e.is_empty() or e.has("count"):
 		e = punisher.pick()
-	_summon(e, left, Punisher.SPAWN_DIST, 28.0)
+	_threaten(e, left, 28.0)
 	_cause = {"kind": kind, "entry": e, "side_dir": left, "road": _crossing, "across": across,
 		"from": _last_off_road}
 
@@ -552,22 +573,23 @@ func _doom_main(across: Vector3) -> void:
 	var e := Punisher.find(Args.value("punish"))
 	if not e.has("count"):
 		e = punisher.pick(Punisher.MEGA)
-	_summon(e, left, Punisher.MAIN_SPAWN_DIST, 80.0)
+	_threaten(e, left, 80.0)
 	_cause = {"kind": "main", "entry": e, "side_dir": left, "road": _crossing, "across": across,
 		"from": _last_off_road}
 
 
 ## Walked behind the car backing out of Paul's driveway: it vanishes, and out of the driveway comes
-## something else, backwards and fast.
+## something else, backwards and fast, to where the child is about to be.
 func _doom_driveway(p: Vector3) -> void:
 	var e := Punisher.find(Args.value("punish"))
 	if e.is_empty() or e.has("count"):
 		e = punisher.pick()
 	var at: Vector3 = TownMap.DRIVEWAY.at
-	var to := at + (TownMap.DRIVEWAY.in as Vector3) * 12.0 - p
-	to.y = 0.0
+	var start := at + (TownMap.DRIVEWAY.in as Vector3) * 6.0
+	var aim := _soon(_flat(start - p).length() / e.speed)
+	var to := _flat(start - aim)
 	ausparker.vanish()
-	_summon(e, to.normalized(), to.length(), 20.0, true)
+	_summon(e, aim, to.normalized(), to.length(), null, 20.0, true)
 	var along: Vector3 = ausparker.road.axis() * signf(ausparker.road.along(at) - ausparker.road.along(p))
 	var before: Vector3 = at - (TownMap.DRIVEWAY.in as Vector3) * 1.2 - along * 4.0  # on the sidewalk, before the driveway
 	_cause = {"kind": "ausparken", "entry": e, "side_dir": to.normalized(), "road": ausparker.road,
@@ -587,22 +609,22 @@ func _doom_raser(across: Vector3) -> void:
 		e = punisher.pick()
 	var side_dir := raser.from_dir()
 	raser.vanish()
-	_summon(e, side_dir, Punisher.SPAWN_DIST, 28.0)
+	_threaten(e, side_dir, 28.0)
 	_cause = {"kind": "raser", "entry": e, "side_dir": side_dir, "road": _crossing, "across": across,
 		"from": _last_off_road}
 
 
 ## Stepped into the side street while the car turning into it was close: it vanishes, and round the
-## corner, along its way, comes something else.
+## corner, along its way, comes something else, to where the child is about to be.
 func _doom_abbieger(across: Vector3) -> void:
 	var e := Punisher.find(Args.value("punish"))
 	if e.is_empty() or e.has("count"):
 		e = punisher.pick()
 	var p := player.position
 	var side_dir := abbieger.toward(p)
-	var route := abbieger.route(p)
+	var route := abbieger.route(_soon(_length(abbieger.route(p)) / e.speed))
 	abbieger.vanish()
-	_summon(e, side_dir, Punisher.SPAWN_DIST, 28.0, false, route)
+	_summon(e, p, side_dir, 0.0, _crossing, 28.0, false, route)
 	_cause = {"kind": "abbieger", "entry": e, "side_dir": side_dir, "road": _crossing, "across": across,
 		"from": _last_off_road}
 
@@ -620,7 +642,7 @@ func _doom_spielstrasse() -> void:
 	var wait := anlieger.edge(p)
 	anlieger.vanish()
 	_crossing = r
-	_summon(e, side_dir, 12.0, 20.0, false, route)
+	_summon(e, p, side_dir, 0.0, r, 20.0, false, route)
 	# back at the edge beside where it went wrong, facing the street
 	_cause = {"kind": "spielstrasse", "entry": e, "side_dir": side_dir, "road": r, "across": r.toward_centre(wait),
 		"from": wait}
@@ -647,24 +669,71 @@ func _on_raser_passed() -> void:
 		hud.hint("Der war viel zu schnell! Jetzt stehen alle.", 3.0)
 
 
-func _summon(e: Dictionary, side_dir: Vector3, dist: float, clear_reach: float, backwards := false,
-		route: Array[Vector3] = []) -> void:
+## A mistake on road: e comes from side_dir down its lane, once the child is about to be in the
+## middle of that lane (see _threat_due). Cars within clear_reach make way for it then.
+func _threaten(e: Dictionary, side_dir: Vector3, clear_reach: float) -> void:
+	var r := _crossing
+	_threat = {"e": e, "side_dir": side_dir, "road": r, "reach": clear_reach, "lane": Punisher.lane_of(r, side_dir),
+		"way": signf(r.toward_centre(_last_off_road).dot(r.across_axis())), "t": 0.0}
+
+
+## Brings what the mistake called: when the child, walking on as now, would be in the middle of its
+## lane by the time it gets there; when the child is past that already or stands about on the street,
+## at the child; when the child went back off the street, down its lane all the same, to go past
+## close by. True when it came.
+func _threat_due(p: Vector3, dt: float) -> bool:
+	var r: Road = _threat.road
+	var e: Dictionary = _threat.e
+	var lane: float = _threat.lane
+	var arrive: float = Punisher.near(e) / e.speed
+	var aim := _soon(arrive)
+	_threat.t += dt
+	if r.contains(p):
+		var to_go: float = (lane - r.offset(p)) * _threat.way
+		var closing: float = _vel.dot(r.across_axis()) * _threat.way
+		var half_lane := r.width * 0.25 / r.lanes
+		if to_go < -half_lane or _threat.t > STALL_SEC:
+			var outer := absf(r.lane_offset(1, r.lanes - 1))
+			lane = clampf(r.offset(aim), -outer, outer)
+		elif to_go > closing * arrive:
+			return false
+	_summon(e, aim, _threat.side_dir, Punisher.near(e), r, _threat.reach, false, [], lane)
+	_threat = {}
+	return true
+
+
+## Where the child will be in sec seconds, walking on as now.
+func _soon(sec: float) -> Vector3:
+	return player.position + _vel * sec
+
+
+static func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
+
+
+static func _length(route: Array[Vector3]) -> float:
+	var l := 0.0
+	for i in range(1, route.size()):
+		l += _flat(route[i] - route[i - 1]).length()
+	return l
+
+
+## It appears close by, with a puff and a honk, and comes (Punisher.spawn has the arguments). The
+## child keeps walking: it gets them or goes past.
+func _summon(e: Dictionary, at: Vector3, side_dir: Vector3, dist: float, road: Road, clear_reach: float,
+		backwards := false, route: Array[Vector3] = [], lane := INF) -> void:
 	state = State.DOOM
-	player.controls = false
 	_watching_ball = false
-	var v := punisher.spawn(e, player.position, side_dir, dist, _crossing, backwards, route)
+	player.force_look_at(null)
+	punisher.spawn(e, at, side_dir, dist, road, backwards, route, lane)
 	traffic.make_way(player.position, clear_reach)
 	punisher.target = player
-	player.force_look_at(v)
-	Engine.time_scale = SLOWMO
-	sfx.play("poof")
-	sfx.horn(e.horn)
-	hud.show_play(false)
+	sfx.play("poof", 2.0)
+	sfx.horn(e.horn, 3.0)
 
 
 func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
-	if _cause.kind in ["abbieger", "spielstrasse"]:
-		_cause.side_dir = -punisher.heading()  # along its way it came from somewhere else
+	_cause.side_dir = -punisher.heading()
 	var side_dir: Vector3 = _cause.side_dir
 	var words := ["HIER NIE!", "Nimm die Brücke"]
 	if _cause.kind == "punish":
@@ -688,6 +757,25 @@ func _on_punisher_hit(_vehicle: Node3D, e: Dictionary) -> void:
 	elif _cause.kind == "spielstrasse":
 		words = ["AUTO!", "An den Rand gehen"]
 	_knock(-side_dir, e.speed, side_dir, words, _cause.kind == "main")
+
+
+## It went past: the child got out of its way in time. On it goes, and the looking starts over.
+func _on_punisher_missed() -> void:
+	if state != State.DOOM:
+		return
+	state = State.PLAY
+	traffic.halted = false
+	look.reset()
+	_rearm()
+	var text := "Puh, knapp!\nNächstes Mal: links, rechts, links!"
+	if _cause.kind == "main":
+		text = "Puh, knapp!\nÜber die Hauptstraße nie zu Fuß!"
+	elif _cause.kind == "spielstrasse":
+		text = "Puh! Gut, dass du an den Rand gegangen bist."
+	elif _cause.kind == "ausparken":
+		text = "Puh, knapp!\nWeißes Licht am Auto heißt: warten."
+	hud.hint(text, 3.0)
+	sfx.play("whoosh", -4.0)
 
 
 func _car_hit(car: Car) -> void:

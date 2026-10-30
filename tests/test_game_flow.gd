@@ -48,6 +48,9 @@ func test_walking_straight_over_gets_you_knocked_over_and_taught() -> void:
 	assert_true(_run_until(MainScript.State.DOOM, 8.0), "doom when stepping onto the road")
 	assert_eq(game._cause.side, "left")
 	assert_lt(game.punisher.vehicle.position.z, game.player.position.z, "left of east is north")
+	assert_lt(game.player.position.distance_to(game.punisher.vehicle.position), Punisher.NEAR_MAX + 4.0, "close by")
+	assert_true(game.player.controls, "the child keeps walking")
+	assert_eq(Engine.time_scale, 1.0, "at full speed")
 	assert_true(_run_until(MainScript.State.FLYING, 5.0), "the punisher hits")
 	assert_true(_run_until(MainScript.State.LESSON, 10.0), "the lesson comes up")
 	assert_true(game.hud.card_visible())
@@ -58,6 +61,21 @@ func test_walking_straight_over_gets_you_knocked_over_and_taught() -> void:
 	var p: Vector3 = game.player.position
 	assert_almost_eq(p.x, -3.6, 0.4, "back at the kerb it went wrong at")
 	assert_almost_eq(p.z, 42.0, 0.5)
+
+
+func test_stepping_straight_back_off_the_street_it_only_just_misses() -> void:
+	_place(-3.4, 42.0, -PI / 2)
+	game.autopilot = Autopilot.new([
+		{"move": Vector2(0, 0.3), "yaw": -PI / 2, "sec": 0.8},
+		{"move": Vector2(0, -1), "yaw": -PI / 2, "sec": 1.5},
+	])
+	assert_true(_run_until(MainScript.State.DOOM, 3.0), "it comes when the child is back at the kerb")
+	assert_false(game.map.road_at(game.player.position) != null and game.player.position.x > -3.0, "off the street")
+	assert_true(_run_until(MainScript.State.PLAY, 3.0), "it goes past")
+	assert_eq(game.knocks, 0)
+	for i in 90:
+		game.tick(DT)
+	assert_null(game.punisher.vehicle, "and is gone")
 
 
 func test_left_right_left_gets_you_to_the_bakery() -> void:
@@ -413,10 +431,9 @@ func test_going_while_the_car_blinks() -> void:
 	assert_null(game.abbieger.car, "the car went up in a puff")
 	var start: Vector3 = game.punisher.vehicle.position
 	assert_gt(start.z, 120.25, "it comes along the Schulstraße")
+	assert_gt(start.x, game.player.position.x + 5.0, "from the east")
 	assert_true(_run_until(MainScript.State.FLYING, 10.0), "round the corner and into the child")
-	var heading: Vector3 = game.punisher.heading()
-	assert_lt(heading.x, -0.3, "it came from the east")
-	assert_lt(heading.z, -0.3, "and turned into the side street")
+	assert_lt(game.punisher.heading().z, -0.3, "it turned into the side street")
 	assert_true(_run_until(MainScript.State.LESSON, 15.0))
 	game.confirm()
 	assert_almost_eq(game.player.position.x, 56.4, 0.5, "back at the corner")

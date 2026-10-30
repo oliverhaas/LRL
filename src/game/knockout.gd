@@ -1,7 +1,7 @@
 class_name Knockout
 extends Node3D
-## After a hit: the player's body flies off in a cartoon arc and bounces, while the camera pulls out
-## of the eyes into a wide shot that shows the whole street. A big arrow marks the side the player
+## After a hit: the player's body flies off in a cartoon arc and bounces. The eyes fly off with it and
+## turn to what hit them, then the camera pulls out into a wide shot that shows the whole street. A big arrow marks the side the player
 ## did not look at (or, on the Hauptstraße, says never to go there).
 
 signal landed
@@ -9,6 +9,7 @@ signal landed
 const GRAVITY := 24.0
 const BODY_SCALE := 1.9  ## Kenney mini characters are 0.67 tall; this makes a child of about 1.3 m
 const HOLD_SEC := 0.3  ## first person, right at the impact
+const GLANCE_SEC := 0.12  ## the eyes turn to what hit them this fast
 const PULL_SEC := 1.3
 const ROOM := 0.2  ## once the body rests, lift the scene by this share of half the frame for the banner
 
@@ -26,6 +27,7 @@ var _rest_t := 0.0
 var _from: Transform3D
 var _wide_pos := Vector3.ZERO
 var _impact := Vector3.ZERO
+var _glance := Basis()  ## the eyes looking back at what hit them
 var _center := Vector3.ZERO
 var _anim: AnimationPlayer
 var _stars: Node3D
@@ -62,6 +64,8 @@ func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vect
 	add_child(cam)
 	_from = player.camera.global_transform
 	cam.global_transform = _from
+	var back := came_from if came_from != Vector3.ZERO else -push_dir
+	_glance = _from.looking_at(_impact + back * 4.0 + Vector3.UP * 1.2, Vector3.UP).basis
 	cam.current = true
 	var anchor := _impact
 	if came_from != Vector3.ZERO:
@@ -112,6 +116,8 @@ func tick(dt: float) -> void:
 		if _stars:
 			_stars.rotation.y += dt * 4.0
 	_update_camera(dt)
+	# the eyes fly off inside the body: it shows once the camera has pulled out of it
+	body.visible = cam.global_position.distance_to(body.global_position + Vector3.UP * 0.7) > 1.2
 
 
 func _come_to_rest() -> void:
@@ -132,7 +138,7 @@ func _update_camera(dt: float) -> void:
 	var focus := _center
 	var k := clampf((_t - HOLD_SEC) / PULL_SEC, 0.0, 1.0)
 	k = k * k * (3.0 - 2.0 * k)
-	var pos := _from.origin.lerp(_wide_pos, k)
+	var pos := (_from.origin + body.global_position - _impact).lerp(_wide_pos, k)
 	if _resting:
 		# drift in a little while the card comes up
 		pos = pos.lerp(focus, minf(_rest_t * 0.02, 0.08))
@@ -141,7 +147,8 @@ func _update_camera(dt: float) -> void:
 		var half_h := (pos - focus).length() * tan(deg_to_rad(cam.fov * 0.5))
 		cam.v_offset = lerpf(cam.v_offset, -ROOM * half_h, 1.0 - exp(-dt * 2.5))
 	var look := Transform3D(Basis(), pos).looking_at(focus, Vector3.UP)
-	cam.global_basis = _from.basis.slerp(look.basis, k) if k < 1.0 else look.basis
+	var eyes := _from.basis.slerp(_glance, minf(_t / GLANCE_SEC, 1.0))
+	cam.global_basis = eyes.slerp(look.basis, k) if k < 1.0 else look.basis
 
 
 func _make_marker(words: Array) -> Node3D:

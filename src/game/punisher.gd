@@ -1,18 +1,25 @@
 class_name Punisher
 extends Node3D
-## Step onto the road without looking and something ridiculous appears out of thin air on the side you
-## didn't check, in a puff of smoke, and comes straight for you. It always gets you, then stops dead
-## and stays, so the wide shot shows what it was. Set foot on the Hauptstraße and a whole herd or
-## convoy comes, across all four lanes; on the Radweg a whole bike race; in the Spielstraße something
-## slow but huge. Given a route, it takes it (round a corner, or along the Spielstraße, where a car was
-## about to go) until the player is just ahead.
+## Step onto the road without looking and something ridiculous appears out of thin air, close by on
+## the side you didn't check, in a puff of smoke and with a honk, and comes down its lane. It does not
+## chase you: walk on into its lane and it gets you, then stops dead and stays, so the wide shot shows
+## what it was; get out of its way in time and it goes past and vanishes. Set foot on the Hauptstraße
+## and a whole herd or convoy comes, across all four lanes; on the Radweg a whole bike race; in the
+## Spielstraße something slow but huge. Given a route, it takes it (round a corner, or along the
+## Spielstraße, where a car was about to go) and then drives straight on.
 
 signal hit(vehicle: Node3D, entry: Dictionary)
+signal missed  ## it went past the player
 
-const SPAWN_DIST := 20.0
-const MAIN_SPAWN_DIST := 30.0
-const STOP_DIST := 0.8  ## how far it slides after the hit
-const SWERVE_DIST := 10.0  ## how far before the player it starts to steer at them
+enum Phase { COMING, HIT, PASSED }
+
+const ARRIVE_SEC := 0.6  ## it appears about this long before it gets to the player
+const NEAR_MIN := 6.0  ## but never nearer than this (to its nose)
+const NEAR_MAX := 12.0  ## or farther
+const STOP_DIST := 0.5  ## how far it slides after the hit
+const HIT_GAP := 0.2  ## its body gets the player this much before it touches them, so it stops short of the eyes
+const GONE_SEC := 1.0  ## after going past it vanishes this much later
+const GIVE_UP_SEC := 5.0  ## a player it never reaches counts as missed after this long
 const CARS := "res://assets/kenney/cars/"
 const ELEPHANT := "res://assets/models/elephant.glb"
 const CATALOG := [
@@ -61,14 +68,21 @@ var target: Node3D
 var vehicle: Node3D
 var entry: Dictionary = {}
 
+var phase := Phase.COMING
+
 var _dir := Vector3.ZERO
 var _speed := 0.0
-var _done := false
 var _brake := 0.0
-var _front := 2.0  ## from its centre to its nose, measured from the mesh
+var _front := 2.0  ## how far its body reaches from its centre: ahead, measured from the mesh
+var _back := 2.0  ## behind (with the crowd)
+var _left := 1.0  ## to its left
+var _right := 1.0  ## to its right
+var _shift := 0.0  ## the models move this far to its left, so they sit in the middle of its way
+var _age := 0.0
+var _gone := 0.0  ## counts down to vanishing once it went past
 var _last_id := ""
 var _bounce := 0.0
-var _route: Array[Vector3] = []  ## points still to drive through before it heads for the player
+var _route: Array[Vector3] = []  ## points still to drive through before it drives straight on
 
 
 func _ready() -> void:
@@ -93,6 +107,18 @@ func pick(from: Array = CATALOG) -> Dictionary:
 	return from[0]
 
 
+## How far from the player it appears (to its nose): about ARRIVE_SEC away at its speed.
+static func near(e: Dictionary) -> float:
+	return clampf(e.speed * ARRIVE_SEC, NEAR_MIN, NEAR_MAX)
+
+
+## The offset of the lane by the kerb, on a road, for something coming from side_dir (right-hand
+## traffic: from the left it is the near lane).
+static func lane_of(road: Road, side_dir: Vector3) -> float:
+	var d := 1 if side_dir.dot(road.axis()) < 0.0 else -1
+	return road.lane_offset(d, road.lanes - 1)
+
+
 ## Looks up an entry by id in both catalogues, or {}.
 static func find(id: String) -> Dictionary:
 	for e in CATALOG + MEGA + RADWEG + SPIELSTRASSE:
@@ -101,12 +127,13 @@ static func find(id: String) -> Dictionary:
 	return {}
 
 
-## Makes the vehicle appear `dist` away from player_pos toward side_dir, facing the player (or with
-## its back to them, `backwards`). On a road it comes in the lane by the kerb, like real traffic;
-## with a "count" in the entry, a crowd follows in the other lanes. With a route (two points or
-## more) it appears at the first point instead and drives along it, alone.
-func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_DIST, road: Road = null,
-		backwards := false, route: Array[Vector3] = []) -> Node3D:
+## Makes the vehicle appear with its nose `dist` away from `at` toward side_dir, facing that way (or
+## with its back to it, `backwards`). On a road it comes in the lane by the kerb, like real traffic,
+## or at the offset `lane` across the road when given; with a "count" in the entry, a crowd follows
+## in the other lanes. With a route (two points or more) it appears at the first point instead and
+## drives along it, alone.
+func spawn(e: Dictionary, at: Vector3, side_dir: Vector3, dist: float, road: Road = null,
+		backwards := false, route: Array[Vector3] = [], lane := INF) -> Node3D:
 	clear()
 	entry = e
 	vehicle = Node3D.new()
@@ -116,10 +143,10 @@ func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_
 		model.rotation.y += PI
 	vehicle.add_child(model)
 	var y := road.surface() if road else TownMap.ROAD_Y
-	vehicle.position = Vector3(player_pos.x, y, player_pos.z) + side_dir.normalized() * dist
+	vehicle.position = Vector3(at.x, y, at.z) + side_dir.normalized() * dist
 	if road and route.is_empty():
-		var d := 1 if side_dir.dot(road.axis()) < 0.0 else -1
-		vehicle.position = road.point(road.along(vehicle.position), road.lane_offset(d, road.lanes - 1), y)
+		var off := lane if lane != INF else lane_of(road, side_dir)
+		vehicle.position = road.point(road.along(vehicle.position), off, y)
 	_dir = -side_dir.normalized()
 	_route = route.duplicate()
 	if _route.size() > 1:
@@ -130,15 +157,35 @@ func spawn(e: Dictionary, player_pos: Vector3, side_dir: Vector3, dist := SPAWN_
 		_route.clear()
 	vehicle.rotation.y = atan2(_dir.x, _dir.z)
 	_speed = e.speed
-	_done = false
-	_front = 0.0
-	var box := Town.mesh_aabb(vehicle)
-	for i in 8:
-		_front = maxf(_front, (box.get_endpoint(i) - vehicle.position).dot(_dir))
+	phase = Phase.COMING
+	_age = 0.0
+	_measure()
+	_shift = (_right - _left) * 0.5
+	model.position.x += _shift
+	_measure()
+	if _route.is_empty():
+		vehicle.position -= _dir * _front
 	if road and e.has("count") and _route.is_empty():
 		_crowd(e, road)
+	_measure()
 	_puff(vehicle.position)
 	return vehicle
+
+
+## How far its body and the crowd reach from its centre, from the meshes.
+func _measure() -> void:
+	var left := Vector3(_dir.z, 0, -_dir.x)
+	var box := Town.mesh_aabb(vehicle)
+	_front = 0.0
+	_back = 0.0
+	_left = 0.0
+	_right = 0.0
+	for i in 8:
+		var o := box.get_endpoint(i) - vehicle.position
+		_front = maxf(_front, o.dot(_dir))
+		_back = maxf(_back, -o.dot(_dir))
+		_left = maxf(_left, o.dot(left))
+		_right = maxf(_right, -o.dot(left))
 
 
 ## The way it drives (round a corner, the way it drives now).
@@ -179,7 +226,7 @@ func _crowd(e: Dictionary, road: Road) -> void:
 		if absf(side) < 1.5 and row == 0:
 			back += 6.0
 		var m := _model(e, mix[(k + 1) % mix.size()])
-		m.position = Vector3(side, 0, -back) + m.position
+		m.position = Vector3(side + _shift, 0, -back) + m.position
 		vehicle.add_child(m)
 
 
@@ -201,7 +248,14 @@ func clear() -> void:
 	if vehicle:
 		vehicle.queue_free()
 	vehicle = null
-	_done = false
+	phase = Phase.COMING
+
+
+## It disappears in a puff.
+func vanish() -> void:
+	if vehicle:
+		_puff(vehicle.position)
+	clear()
 
 
 func tick(dt: float) -> void:
@@ -213,24 +267,15 @@ func tick(dt: float) -> void:
 		for i in vehicle.get_child_count():
 			var m := vehicle.get_child(i) as Node3D
 			m.position.y = absf(sin(_bounce + i * 1.3)) * 0.35 * k
-	if not _done and target:
-		var to := _flat(target.global_position - vehicle.position)
-		if not _route.is_empty():
-			var ahead := to.dot(_dir)
-			if ahead > 0.0 and ahead < SWERVE_DIST and (to - _dir * ahead).length() < 1.0:
-				_route.clear()  # the player is just ahead: the usual swerve does the rest
-		var along := to.dot(_dir)
-		var side := to - _dir * along
-		if _route.is_empty():
-			# keep coming along the street in its lane, and swerve onto the player only at the end
-			var near := clampf(1.0 - (along - _front) / SWERVE_DIST, 0.0, 1.0)
-			vehicle.position += side * minf(1.0, dt * 9.0 * near)
-		if along < _front + 0.9 and (_route.is_empty() or side.length() < 1.0):
-			_done = true
-			_route.clear()
-			_brake = _speed * _speed / (2.0 * STOP_DIST)
-			hit.emit(vehicle, entry)
-	if _done:
+	_age += dt
+	if phase == Phase.COMING and target:
+		_meet()
+	elif phase == Phase.PASSED:
+		_gone -= dt
+		if _gone <= 0.0:
+			vanish()
+			return
+	if phase == Phase.HIT:
 		_speed = maxf(0.0, _speed - _brake * dt)
 	if _route.is_empty():
 		vehicle.position += _dir * _speed * dt
@@ -239,7 +284,24 @@ func tick(dt: float) -> void:
 	vehicle.rotation.y = lerp_angle(vehicle.rotation.y, atan2(_dir.x, _dir.z), 1.0 - exp(-dt * 12.0))
 
 
-## Drives step metres along the route; at its end it turns straight toward the player.
+## Hits the player when its body reaches them, else goes past.
+func _meet() -> void:
+	var to := _flat(target.global_position - vehicle.position)
+	var along := to.dot(_dir)
+	var side := to.dot(Vector3(_dir.z, 0, -_dir.x))
+	var r := Player.RADIUS
+	if along < _front + r + HIT_GAP and along > -_back - r and side < _left + r and side > -_right - r:
+		phase = Phase.HIT
+		_route.clear()
+		_brake = _speed * _speed / (2.0 * STOP_DIST)
+		hit.emit(vehicle, entry)
+	elif along < -_back - r - 0.5 or _age > GIVE_UP_SEC:
+		phase = Phase.PASSED
+		_gone = GONE_SEC
+		missed.emit()
+
+
+## Drives step metres along the route; past its end, straight on.
 func _follow(step: float) -> void:
 	while step > 0.0 and not _route.is_empty():
 		var to := _flat(_route[0] - vehicle.position)
@@ -251,10 +313,6 @@ func _follow(step: float) -> void:
 		vehicle.position += to
 		step -= l
 		_route.pop_front()
-	if target:
-		var to := _flat(target.global_position - vehicle.position)
-		if to.length() > 0.01:
-			_dir = to.normalized()
 	vehicle.position += _dir * step
 
 

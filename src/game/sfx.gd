@@ -52,8 +52,8 @@ func play(sound: String, db := 0.0, pitch := 1.0) -> void:
 	p.finished.connect(p.queue_free)
 
 
-func horn(kind: String) -> void:
-	play(HORNS.get(kind, "horn_truck"), 0.0, 0.9)
+func horn(kind: String, db := 0.0) -> void:
+	play(HORNS.get(kind, "horn_truck"), db, 0.9)
 
 
 func set_muted(m: bool) -> void:

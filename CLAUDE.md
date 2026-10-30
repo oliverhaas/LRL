@@ -7,8 +7,9 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 - Tests: `tools/run_tests.sh` (GUT, headless). Run before every commit.
 - Look at changes with `tools/screenshot.sh OUT.png TIMES [WxH] [-- game args]`: offscreen on the
   real GPU, sound always off, nothing on the user's screen, fps in the log.
-  `--demo=careless|careful|glance|straight|hasty|impatient` drives the player (hasty: careful, but
-  goes at green without looking; impatient: looks at every kerb, never waits), `--mission=N`,
+  `--demo=careless|careful|glance|straight|hasty|impatient|dodge` drives the player (hasty: careful,
+  but goes at green without looking; impatient: looks at every kerb, never waits; dodge: steps out
+  without looking and back just in time), `--mission=N`,
   `--place=x,z,yawdeg` and `--go` start anywhere, `--punish=<id>` fixes the punisher,
   `--traffic=0` empties the streets.
 - The town without the game: `SCENE=res://tools/town_view.tscn tools/screenshot.sh OUT 5 --
@@ -21,7 +22,9 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 ## Code
 
 - `src/main.gd`: game flow (BRIEF, PLAY, DOOM, FLYING, LESSON, WIN), kerb tracking, errands.
-  `manual = true` lets tests call `tick()`.
+  `manual = true` lets tests call `tick()`. A mistake on a street sets `_threat`; `_threat_due()`
+  summons the punisher when the child is about to reach its lane (or is past it, or stalls). In
+  DOOM the punisher is out and the child still walks; `punisher.missed` goes back to PLAY.
 - `src/world/town_map.gd`: the town as data (roads, junctions, lots, hedges, bridge, errand spots)
   and every walkable-area question. `road.gd` is one street. `town.gd` builds the visible town from
   the map (MultiMesh batches); playground, bridge model, shop fronts, facades, beacon, pedestrians.
@@ -67,6 +70,10 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `"radweg"` wait. The punisher's `RADWEG` list is the bike race (`abreast` riders per row).
   `signs.gd` (in `src/world/`) draws road signs and the little light man into images.
 - `src/game/`: missions (errands), look check, punisher, knockout, autopilot (`ROUTES`), puff, sfx.
+  The punisher appears `Punisher.near(e)` away (its nose), in `Punisher.lane_of(road, side)` or a
+  given lane, drives straight (or along a route) without homing, and tests the child against the
+  model's extents: `hit` or `missed`. Knockout: the eyes ride with the body and glance back at the
+  punisher, then pull out; slow motion only from the hit on.
   Autopilot `{"wait": "zebra"|"green"|"driveway"|"raser"|"radweg"|"abbieger"}` steps stand still until
   `autopilot.check` says go; tests that drive careful routes over the Schulstraße set
   `check = game._may_cross`. A `"near"` on a `"to"` step sets how close counts (default 0.4 m).

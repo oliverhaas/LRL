@@ -125,12 +125,12 @@ func tick(player: Player, dt: float) -> void:
 ## The autopilot for --demo=<kind> on errand i, or null:
 ## careful walks the route and looks left, right, left at every kerb; careless walks it without
 ## looking or waiting; hasty waits for the light but goes at green without looking; impatient looks
-## at every kerb but never waits; glance walks to the first kerb and looks left only; straight just
-## walks ahead.
+## at every kerb but never waits; glance walks to the first kerb and looks left only; dodge steps out
+## at the first kerb without looking and back just in time; straight just walks ahead.
 static func demo(kind: String, i: int) -> Autopilot:
 	if kind == "straight":
 		return Autopilot.new([{"move": Vector2(0, 1), "sec": 60.0}])
-	if kind not in ["careful", "careless", "hasty", "glance", "impatient"]:
+	if kind not in ["careful", "careless", "hasty", "glance", "impatient", "dodge"]:
 		return null
 	var out := []
 	for node in ROUTES[i]:
@@ -144,6 +144,11 @@ static func demo(kind: String, i: int) -> Autopilot:
 		var across: float = node.look
 		if kind == "glance":
 			out.append({"yaw": across + LOOK, "sec": 60.0})
+			break
+		if kind == "dodge":
+			# out without looking, and back while turning left, just in time
+			out.append_array([{"yaw": across, "sec": 0.5}, {"move": Vector2(0, 0.45), "yaw": across, "sec": 1.0},
+				{"move": Vector2(0, -1), "yaw": across + LOOK, "sec": 0.6}, {"yaw": across + LOOK, "sec": 60.0}])
 			break
 		if kind == "careful" or kind == "impatient":
 			out.append_array(look_steps(across))

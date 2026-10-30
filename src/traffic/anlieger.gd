@@ -14,6 +14,7 @@ const AFTER := [2, 5]  ## it comes once the child has caught this many bubbles
 const RUN_IN := 24.0  ## it starts this far before the Spielstraße, on the street it turns in from
 const DANGER := 6.0  ## a child on the carriageway when its nose is this close is in its way
 const CAUTION := 3.0  ## it stops only this close (plus a metre per m/s) before a child in its lane
+const RUN_UP := 8.0  ## something else that comes instead starts this far before the child
 
 var map: TownMap
 var traffic: Traffic
@@ -99,14 +100,14 @@ func edge(p: Vector3) -> Vector3:
 	return r.point(a, side * (r.width * 0.5 + 0.6), TownMap.SIDEWALK_Y)
 
 
-## The way it will drive to the child at p, from 12 m before them: the punisher takes it instead.
+## The way something else takes instead: in its lane from RUN_UP before the child at p, and over to
+## where the child stands on the carriageway.
 func route(p: Vector3) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	var r := map.play_street
-	var lane := r.lane_offset(dir)
-	var s := clampf(r.along(p) - dir * 12.0, r.from, r.to)
-	out.append(r.point(s, lane, TownMap.SIDEWALK_Y))
-	out.append(r.point(r.along(p), lane, TownMap.SIDEWALK_Y))
+	var s := clampf(r.along(p) - dir * RUN_UP, r.from, r.to)
+	out.append(r.point(s, r.lane_offset(dir), TownMap.SIDEWALK_Y))
+	out.append(r.point(r.along(p), clampf(r.offset(p), -r.width * 0.5, r.width * 0.5), TownMap.SIDEWALK_Y))
 	return out
 
 

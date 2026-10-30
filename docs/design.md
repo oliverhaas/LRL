@@ -173,3 +173,21 @@ and children want to see it again.
   vanishes and something slow and huge comes its way instead, a steamroller or a giant snail. The
   lesson: "In der Spielstraße darfst du spielen. Kommt ein Auto: an den Rand und warten!" The
   child is back at the edge, and the car comes again.
+
+## Part 11: sudden punishers
+
+- A punisher now appears close by: with a puff and a honk 6 to 12 m away, about 0.6 s before it
+  is there. Nothing freezes, there is no slow motion and the camera does not snap to it. The child
+  keeps walking and looking, and whatever comes simply runs into them: a small jump scare.
+- It comes down its lane and does not chase. Stepping on without looking arms it; it appears when
+  the child is about to reach the middle of that lane, timed to be there at the same moment. A
+  child who walks past the lane or stands on the street for 1.5 s gets it where they are heading.
+  The hit test uses the outline of the model (each one centred in its lane).
+- Jump back onto the pavement in time and it goes past ("Puh, knapp!" and the rule), vanishes in a
+  puff, and play goes on: the look check starts again and the next mistake arms the next one.
+- The driveway elephant, the van round the corner and the steamroller or snail in the Spielstraße
+  also start a few metres away.
+- The knock: slow motion starts only at the hit. The eyes fly off with the body and glance back at
+  what hit them, then the camera pulls out to the view from above; the body shows after the camera
+  is out of it.
+- `--demo=dodge` steps out without looking and back again just in time.
