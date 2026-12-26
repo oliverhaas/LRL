@@ -1,4 +1,6 @@
-# Links, rechts, links!
+# LRL
+
+**L**inks, **r**echts, **l**inks: left, right, left. The game is in German for now.
 
 A funny traffic-safety game for children, made in Godot 4.6. You are a child in a small German town
 and run errands: rolls from the bakery, the playground, Mats's ball that rolls over the street,
@@ -19,6 +21,9 @@ camera pulls out of your eyes into a view from above, an arrow marks the side yo
 banner says what went wrong.
 
 ## Play
+
+You need [Godot 4.6](https://godotengine.org) at `~/godot/godot` or in `$GODOT`. The first start takes
+a little longer, because Godot imports the assets.
 
     tools/play.sh            # extra arguments go to the game, e.g. tools/play.sh --mute
 

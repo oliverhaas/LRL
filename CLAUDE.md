@@ -1,4 +1,7 @@
-# Links, rechts, links!
+# LRL
+
+"LRL" is short for "Links, rechts, links!". The texts in the game are German; an English version is
+possible later.
 
 Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot` (or `$GODOT`).
 
