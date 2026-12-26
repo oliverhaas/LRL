@@ -26,8 +26,6 @@ func _ready() -> void:
 	_put("res://assets/kenney/cars/sedan.glb", Vector3(-3, 0, 2.5), 1.35)
 	_put("res://assets/kenney/cars/garbage-truck.glb", Vector3(5, 0, -2.5), 1.6)
 	_put("res://assets/kenney/characters/character-male-a.glb", Vector3(1, 0, 7), 2.6)
-	_put("res://assets/models/elephant.glb", Vector3(-12, 0, 8), 0.0167)
-	_put("res://assets/models/elephant_grey.glb", Vector3(12, 1.6, 8), 0.0171)
 	var cam := Camera3D.new()
 	cam.position = Vector3(6, 8, -40)
 	cam.rotation_degrees = Vector3(-10, 180, 0)

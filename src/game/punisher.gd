@@ -24,7 +24,6 @@ const HIDE_MIN := 3.0  ## out of sight it can appear this close (to its nose)
 const HIDE_FAR := 30.0  ## or this far
 const MARGIN := 0.4  ## out of sight by this much at least
 const CARS := "res://assets/kenney/cars/"
-const ELEPHANT := "res://assets/models/elephant.glb"
 const CATALOG := [
 	{"id": "muellauto", "model": CARS + "garbage-truck.glb", "scale": 1.8, "speed": 17.0,
 		"name": "ein Müllauto", "horn": "truck", "weight": 3.0},
@@ -32,8 +31,8 @@ const CATALOG := [
 		"name": "die Feuerwehr", "horn": "siren", "weight": 2.5},
 	{"id": "paketauto", "model": CARS + "delivery.glb", "scale": 1.7, "speed": 17.0,
 		"name": "ein Paketauto", "horn": "truck", "weight": 2.0},
-	{"id": "elefant", "model": ELEPHANT, "scale": 0.0167, "speed": 13.0,
-		"name": "ein Elefant", "horn": "trumpet", "weight": 2.5, "yaw": 90.0, "bounce": true},
+	{"id": "elefant", "model": "elephant", "scale": 1.0, "speed": 13.0,
+		"name": "ein Elefant", "horn": "trumpet", "weight": 2.5, "bounce": true},
 	{"id": "traktor", "model": CARS + "tractor.glb", "scale": 1.9, "speed": 15.0,
 		"name": "ein Traktor", "horn": "truck", "weight": 1.5},
 	{"id": "rennauto", "model": CARS + "race.glb", "scale": 1.5, "speed": 30.0,
@@ -43,8 +42,8 @@ const CATALOG := [
 ]
 ## For the Hauptstraße: a leader and a crowd behind it, filling every lane.
 const MEGA := [
-	{"id": "herde", "model": ELEPHANT, "scale": 0.0167, "speed": 14.0, "name": "eine ganze Elefantenherde",
-		"horn": "trumpet", "weight": 3.0, "yaw": 90.0, "bounce": true, "count": 9},
+	{"id": "herde", "model": "elephant", "scale": 1.0, "speed": 14.0, "name": "eine ganze Elefantenherde",
+		"horn": "trumpet", "weight": 3.0, "bounce": true, "count": 9},
 	{"id": "konvoi", "model": CARS + "truck.glb", "scale": 1.8, "speed": 18.0, "name": "ein Lastwagen-Konvoi",
 		"horn": "truck", "weight": 2.0, "count": 10,
 		"mix": [CARS + "truck.glb", CARS + "garbage-truck.glb", CARS + "truck-flat.glb", CARS + "delivery.glb"]},
@@ -93,6 +92,8 @@ var _sizes := {}  ## entry id -> size()
 
 func _ready() -> void:
 	rng.randomize()
+	Elephant.warm()
+	Oddities.warm()
 
 
 ## A random entry from the catalogue, never the same twice in a row.
@@ -259,6 +260,8 @@ func heading() -> Vector3:
 func _model(e: Dictionary, path: String) -> Node3D:
 	if path == "bike":
 		return Bike.new(true, rng.randi())
+	if path == "elephant":
+		return Elephant.new()
 	if path == "steamroller":
 		return Oddities.steamroller()
 	if path == "snail":
@@ -347,7 +350,12 @@ func tick(dt: float) -> void:
 		var k := _speed / float(entry.speed)
 		for i in vehicle.get_child_count():
 			var m := vehicle.get_child(i) as Node3D
-			m.position.y = absf(sin(_bounce + i * 1.3)) * 0.35 * k
+			m.position.y = absf(sin(_bounce + i * 1.3)) * 0.22 * k
+			if m is Elephant:
+				(m as Elephant).walk(_bounce + i * 1.3, k)
+	for m in vehicle.get_children():
+		if m is Oddities:
+			(m as Oddities).roll(_speed * dt)
 	_age += dt
 	if phase == Phase.COMING and target:
 		_meet()

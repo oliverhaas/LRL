@@ -95,8 +95,8 @@ func edge(p: Vector3) -> Vector3:
 	var side := 1.0 if r.offset(p) > 0.0 else -1.0
 	var a := clampf(r.along(p), r.from + 2.0, r.to - 2.0)
 	var e := r.along(map.emma_edge)
-	if signf(r.offset(map.emma_edge)) == side and absf(a - e) < 1.4:
-		a = e + (1.4 if a >= e else -1.4)
+	if signf(r.offset(map.emma_edge)) == side and absf(a - e) < 1.7:
+		a = e + (1.7 if a >= e else -1.7)
 	return r.point(a, side * (r.width * 0.5 + 0.6), TownMap.SIDEWALK_Y)
 
 

@@ -5,6 +5,7 @@ render_mode diffuse_lambert_wrap;
 
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 instance uniform float blink = 0.0;  // everybody blinks in a time of their own
+instance uniform float dizzy = 0.0;  // 1: swirls for eyes and a wobbly mouth, after a knockout
 
 varying vec3 rest;
 
@@ -42,12 +43,24 @@ void fragment() {
 			// the light in the eyes comes from the same side in both
 			vec2 g = vec2(rest.x - sign(rest.x) * 0.076 + 0.0065, (rest.y - 0.4935) / open_);
 			iris = mix(iris, vec3(1.0), inside(length(g) - 0.0062));
+			if (dizzy > 0.5) {
+				// a swirl on the white of each eye, turning
+				vec2 w = vec2(rest.x - sign(rest.x) * 0.076, rest.y - 0.486);
+				float wr = length(w);
+				float arm = abs(fract(wr / 0.0125 - atan(w.y, w.x * sign(rest.x)) / 6.28318 - TIME * 0.7) - 0.5) * 0.0125;
+				iris = mix(vec3(0.97, 0.96, 0.93), vec3(0.16, 0.12, 0.12), inside(max(0.0036 - arm, wr - 0.0300)));
+				eye = inside(wr - 0.0325);
+				iris = mix(iris, vec3(0.16, 0.12, 0.12), inside(0.0295 - wr));
+			}
 			c = mix(c, iris, eye);
 			// brows
 			float brow = q.y - 0.5265 + 18.0 * (q.x - 0.074) * (q.x - 0.074);
 			c = mix(c, c * vec3(0.52, 0.42, 0.38), inside(max(abs(brow) - 0.0032, abs(q.x - 0.074) - 0.021)) * 0.8);
 			// a smile
 			float smile = rest.y - 0.411 - 7.0 * rest.x * rest.x;
+			if (dizzy > 0.5) {
+				smile = rest.y - 0.413 - 0.0065 * sin(rest.x * 170.0);
+			}
 			c = mix(c, vec3(0.42, 0.17, 0.15), inside(max(abs(smile) - 0.0042, q.x - 0.037)));
 			if (kind == 6) {
 				c = mix(c, vec3(0.16, 0.13, 0.13), inside(0.041 - length(q - vec2(0.072, 0.483))));

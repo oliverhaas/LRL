@@ -16,6 +16,6 @@ void fragment() {
 	vec2 uv = vec2(fract(atan(d.x, -d.z) / TAU + 1.0), 1.0 - asin(clamp(d.y, 0.0, 1.0)) / (PI * 0.5));
 	// no mipmaps: the seam of atan would pick the smallest one
 	vec4 c = textureLod(clouds, uv, 0.0);
-	ALBEDO = pow(c.rgb, vec3(1.5)) * 1.45; // brighter than white, deeper below
+	ALBEDO = pow(c.rgb, vec3(1.25)) * 1.4; // brighter than white
 	ALPHA = c.a;
 }

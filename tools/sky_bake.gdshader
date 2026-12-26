@@ -51,9 +51,10 @@ float density(vec3 p, bool fine) {
 	float shape = cover * 1.25 - pow(h, 0.8) * 1.0;
 	shape = min(shape, smoothstep(0.0, 0.05, h) * 2.0 - 0.6);
 	float billow = worley(q * 3.4) * 0.6 + worley(q * 7.5 + 5.0) * 0.4;
-	float d = shape + (billow - 0.62) * 0.95;
+	// round heaps; at the rim of an island they grow less, or they would tear off as scraps
+	float d = shape + (billow - 0.62) * mix(0.35, 0.95, smoothstep(0.0, 0.45, cover)) - 0.10 * (1.0 - smoothstep(0.0, 0.3, cover));
 	if (fine) {
-		d += (worley(q * 17.0) - 0.5) * 0.26 + (worley(q * 38.0) - 0.5) * 0.12 + (noise(q * 80.0) - 0.5) * 0.05;
+		d += (worley(q * 15.0) - 0.5) * 0.24 + (worley(q * 31.0) - 0.5) * 0.05;
 	}
 	return clamp(d * 5.0, 0.0, 1.0);
 }
@@ -87,8 +88,8 @@ void fragment() {
 					ls *= 1.55;
 				}
 				float h = clamp((p.y - BASE) / (TOP - BASE), 0.0, 1.0);
-				float beam = exp(-od * 0.0105) * 0.72 + exp(-od * 0.0026) * 0.28;
-				vec3 lit = vec3(1.0, 0.965, 0.90) * beam * 1.02 * phase + mix(vec3(0.60, 0.68, 0.81), vec3(0.70, 0.80, 0.94), h) * 0.68;
+				float beam = exp(-od * 0.0150) * 0.55 + exp(-od * 0.0019) * 0.45;
+				vec3 lit = vec3(1.0, 0.965, 0.90) * beam * 0.60 * phase + mix(vec3(0.66, 0.76, 0.92), vec3(0.74, 0.83, 0.96), h) * 0.76;
 				float a = 1.0 - exp(-d * dt * 0.022);
 				light += through * a * lit;
 				depth += through * a * t;

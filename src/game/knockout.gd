@@ -46,6 +46,8 @@ func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vect
 	_impact = player.position
 	body = Folk.child("kind")
 	body.scale = Vector3.ONE * BODY_SCALE
+	for mi: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		mi.set_instance_shader_parameter("dizzy", 1.0)
 	add_child(body)
 	body.global_position = player.position
 	body.rotation.y = player.yaw + PI
@@ -125,6 +127,7 @@ func tick(dt: float) -> void:
 		_rest_t += dt
 		if _stars:
 			_stars.rotation.y += dt * 4.0
+			_stars.global_position = _head()
 	_update_camera(dt)
 	_update_words()
 	# the eyes fly off inside the body: it shows once the camera has pulled out of it
@@ -139,8 +142,17 @@ func _come_to_rest() -> void:
 		_anim.play("die")
 	_stars = _make_stars()
 	add_child(_stars)
-	_stars.global_position = body.global_position + Vector3(0, 0.9, 0)
+	_stars.global_position = _head()
 	landed.emit()
+
+
+## A little above the head, wherever the body lies.
+func _head() -> Vector3:
+	for s: Skeleton3D in body.find_children("*", "Skeleton3D", true, false):
+		var bone := s.find_bone("head")
+		if bone >= 0:
+			return s.global_transform * s.get_bone_global_pose(bone) * Vector3(0, 0.12, 0) + Vector3(0, 0.45, 0)
+	return body.global_position + Vector3(0, 0.9, 0)
 
 
 func _update_camera(dt: float) -> void:
@@ -232,14 +244,15 @@ func _make_stars() -> Node3D:
 	mat.emission = Color(1.0, 0.8, 0.1)
 	mat.emission_energy_multiplier = 0.5
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var mesh := _star_mesh(0.26, 0.11)
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED  # they turn to the camera, wherever it is
+	var mesh := _star_mesh(0.24, 0.11)
 	for i in 5:
 		var star := MeshInstance3D.new()
 		star.mesh = mesh
 		star.material_override = mat
+		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a := TAU * i / 5.0
 		star.position = Vector3(cos(a) * 0.55, sin(a * 2.0) * 0.08, sin(a) * 0.55)
-		star.rotation.y = -a
 		root.add_child(star)
 	return root
 

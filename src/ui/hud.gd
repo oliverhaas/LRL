@@ -8,6 +8,7 @@ const INK := Color(0.16, 0.15, 0.24)
 const PAPER := Color(1.0, 0.98, 0.93)
 const GOOD := Color(0.3, 0.78, 0.42)
 const PINK := Color(0.95, 0.27, 0.52)
+const HINT_FADE := 0.3  ## seconds
 const WORDS := ["RUMMS!", "PLATT!", "BONK!", "AUTSCH!", "KAWUMM!"]
 
 var _root: Control
@@ -41,7 +42,7 @@ var _banner_lines: Label
 var _banner_rule: Label
 var _banner_count: Label
 var _banner_prompt: Label
-var _dot: ColorRect
+var _dot: Panel
 var _pulse := 0.0
 var _hint_time := 0.0
 
@@ -67,7 +68,7 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	_pulse += dt
 	_hint_time -= dt
-	_hint.modulate.a = clampf(_hint_time, 0.0, 1.0)
+	_hint.modulate.a = clampf(_hint_time / HINT_FADE, 0.0, 1.0)
 
 
 func show_play(on: bool) -> void:
@@ -106,7 +107,7 @@ func warn(text: String) -> void:
 
 ## at_curb: standing at the kerb. step: 0-3 of left-right-left. turned: "left", "right" or "".
 ## title: something else to say on top than the usual.
-func show_curb(at_curb: bool, step: int, safe: bool, turned: String, title_text := "") -> void:
+func show_curb(at_curb: bool, step: int, safe: bool, turned: String, title_text := "", place := "Am Bordstein") -> void:
 	_curb.visible = at_curb or (step > 0 and step < 3)
 	for i in 3:
 		var done := i < step
@@ -119,7 +120,7 @@ func show_curb(at_curb: bool, step: int, safe: bool, turned: String, title_text 
 		_chip_boxes[i].pivot_offset = _chip_boxes[i].size / 2
 		_chip_boxes[i].scale = Vector2(s, s)
 	var title: Label = _curb.get_node("V/Title")
-	title.text = "Gut! Jetzt los!" if safe else "Am Bordstein: erst gucken!"
+	title.text = "Gut! Jetzt los!" if safe else place + ": erst gucken!"
 	title.add_theme_color_override("font_color", GOOD.darkened(0.2) if safe else INK)
 	if title_text != "":
 		title.text = title_text
@@ -145,8 +146,12 @@ func show_light(on: bool, green: bool, requested: bool) -> void:
 
 
 func hint(text: String, sec := 4.0) -> void:
-	_hint.text = text
 	_hint_time = sec
+	if text == _hint.text:
+		return
+	_hint.text = text
+	_hint.reset_size()
+	_hint.position.x = (_root.size.x - _hint.size.x) * 0.5
 
 
 func bam() -> void:
@@ -249,12 +254,11 @@ func _build_compass() -> void:
 	_compass.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_compass.position.y = 64
 	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var disc := Polygon2D.new()
-	var ring := PackedVector2Array()
-	for i in 32:
-		ring.append(Vector2.from_angle(TAU * i / 32.0) * 34.0)
-	disc.polygon = ring
-	disc.color = Color(PAPER, 0.85)
+	var disc := Panel.new()
+	disc.add_theme_stylebox_override("panel", _panel_style(PAPER, INK, 38, 4))
+	disc.size = Vector2(76, 76)
+	disc.position = -disc.size / 2
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_compass.add_child(disc)
 	_compass_arrow = Polygon2D.new()
 	_compass_arrow.polygon = PackedVector2Array([Vector2(0, -28), Vector2(18, 8), Vector2(6, 4), Vector2(6, 22),
@@ -265,7 +269,7 @@ func _build_compass() -> void:
 	_compass_dist.add_theme_color_override("font_outline_color", INK)
 	_compass_dist.add_theme_constant_override("outline_size", 8)
 	_compass_dist.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_compass_dist.position = Vector2(-60, 36)
+	_compass_dist.position = Vector2(-60, 40)
 	_compass_dist.size = Vector2(120, 30)
 	_compass.add_child(_compass_dist)
 	_root.add_child(_compass)
@@ -365,9 +369,13 @@ func _build_light() -> void:
 
 
 func _build_hint() -> void:
-	_hint = _label("", 28, Color.WHITE)
-	_hint.add_theme_color_override("font_outline_color", INK)
-	_hint.add_theme_constant_override("outline_size", 10)
+	_hint = _label("", 26, INK)
+	var pill := _panel_style(PAPER, INK, 16, 3)
+	pill.content_margin_left = 18
+	pill.content_margin_right = 18
+	pill.content_margin_top = 6
+	pill.content_margin_bottom = 6
+	_hint.add_theme_stylebox_override("normal", pill)
 	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -377,11 +385,13 @@ func _build_hint() -> void:
 
 
 func _build_dot() -> void:
-	_dot = ColorRect.new()
-	_dot.color = Color(1, 1, 1, 0.7)
-	_dot.size = Vector2(6, 6)
+	_dot = Panel.new()
+	var sb := _panel_style(Color(1, 1, 1, 0.9), Color(INK, 0.55), 5, 2)
+	sb.shadow_size = 0
+	_dot.add_theme_stylebox_override("panel", sb)
+	_dot.size = Vector2(10, 10)
 	_dot.set_anchors_preset(Control.PRESET_CENTER)
-	_dot.position -= Vector2(3, 3)
+	_dot.position -= Vector2(5, 5)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_dot)
 
@@ -475,10 +485,10 @@ func _build_banner() -> void:
 	rule_box.add_child(_banner_rule)
 	right.add_child(rule_box)
 	var foot := HBoxContainer.new()
-	_banner_count = _label("", 24, Color(0.45, 0.45, 0.55), false)
+	_banner_count = _label("", 25, INK.lerp(PAPER, 0.22), false)
 	_banner_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(_banner_count)
-	_banner_prompt = _label("", 24, Color(0.45, 0.45, 0.55))
+	_banner_prompt = _label("", 25, INK.lerp(PAPER, 0.22))
 	foot.add_child(_banner_prompt)
 	right.add_child(foot)
 	h.add_child(right)

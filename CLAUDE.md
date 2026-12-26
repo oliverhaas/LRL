@@ -18,7 +18,8 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 - The town without the game: `SCENE=res://tools/town_view.tscn tools/screenshot.sh OUT 5 --
   --cam=x,y,z,yawdeg,pitchdeg` (pitch -89.5 for straight down, -90 renders nothing); `--bikes=x,z`
   puts a town bike and a racing bike there,
-  `--fleet=x,z` every vehicle, `--people=x,z` everybody. Several views in one run: `--cam="a;b;c"` (OUT_1, OUT_2,
+  `--fleet=x,z` every vehicle, `--people=x,z` everybody, `--oddities=x,z` the elephant, the
+  steamroller and the snail. Several views in one run: `--cam="a;b;c"` (OUT_1, OUT_2,
   ...). `--costs` holds the first view and prints the GPU time of each part of the town.
 - Every game run started by an agent is muted (`--audio-driver Dummy`, `--mute`); the user works on
   this machine.
@@ -62,7 +63,9 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   (folk.gdshader draws the faces, which blink): `Folk.child("kind"|"paul"|"mats"|"emma")` has clothes
   of its own (`LOOKS`), `Folk.adult(model, variant)` other colours per variant; never load a
   character's .glb directly. `Facades.stock(n)` puts goods behind shop windows, `Facades.panes(n)` finds the panes
-  (the school's paper pictures). `_gate()` is the
+  (the school's paper pictures).
+  `Facades.bare(...)` finds wall without windows or doors (it looks from above the plinth):
+  `_climbers()` puts a trellis with a climbing rose (`Foliage` kind "kletterrose") there. `_gate()` is the
   arch with a name at home, Oma's and Paul's, `_garden_path()` leads from it to the door.
   `Signs.street_names` and `Signs.posters` make the name signs and the column's posters.
 - Textures in `assets/textures/` are made by `tools/make_textures.py`, the clouds by
@@ -106,7 +109,12 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `traffic.make_way(p, reach, eyes, in_way)` removes unseen cars and returns the seen ones in the
   way; `main._sweep_on` puffs each when `punisher.reaches` it, the rest at the hit. `_cause.came`
   is the side it came from (`side` is the side not checked). Knockout: the eyes ride with the body
-  and glance back at the punisher, then pull out; slow motion only from the hit on.
+  and glance back at the punisher, then pull out; slow motion only from the hit on. The body gets
+  dizzy eyes (folk.gdshader) and stars that circle above its head bone.
+  `elephant.gd` and `oddities.gd` (steamroller, snail) are built from `Shapes` in parts, nose to +Z,
+  real size: the punisher moves them with `Elephant.walk(phase, k)` and `Oddities.roll(metres)`.
+  Their meshes are static; `warm()` builds them at the start, or the first one drops frames.
+  `Elephant.skin(rough)` is the hide material, `Elephant.soft(rows, steps)` smooths loft sections.
   Autopilot `{"wait": "zebra"|"green"|"driveway"|"raser"|"radweg"|"abbieger"}` steps stand still until
   `autopilot.check` says go; tests that drive careful routes over the Schulstraße set
   `check = game._may_cross`. A `"near"` on a `"to"` step sets how close counts (default 0.4 m).
@@ -116,6 +124,10 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 
 ## Conventions and gotchas
 
+- `map.people` circles keep the child away from people who stand: a radius below about 1.1 lets a
+  head fill the whole view. `Anlieger.edge` keeps clear of Emma's circle.
+- `hud.hint(text, sec)` can be called every frame to hold a hint; it fades in its last `HINT_FADE`.
+- Normals of a squashed shape need the inverse transpose of its basis (see `Shapes._corner_quad`).
 - `Foliage`: all details of a plant cell share one `custom_aabb`. The visibility range is measured to
   its middle, so different bounds make the plants vanish for a frame. No range margins either.
   `keep_clear(boxes)` drops trees that reach into houses.
@@ -143,7 +155,7 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   route arrives at a kerb facing away from the street, add `{"yaw": across, "sec": 1.2}` before
   the `{"look": across}`: the look swing starts from the current yaw.
 - Kenney scales: road tiles x10 (10 m), buildings x10 with fronts facing -Z, cars x1.35 facing +Z,
-  characters x1.9 (child) to x2.6 (adult). The elephant needs x0.0167 and yaw 90.
+  characters x1.9 (child) to x2.6 (adult).
 - Kenney colour maps are warmed; regenerate with `tools/warm_palettes.py` from `tools/palettes/`.
 - Sounds come from `tools/make_sfx.py`; loop wavs get their loop mode in code.
 - A knockout's `_cause` holds `from` (where the retry starts) and `across` (the way it faces);

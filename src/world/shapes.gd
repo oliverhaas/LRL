@@ -41,9 +41,10 @@ func _corner_quad(p: Array, n: Array, col: Color) -> void:
 	var st := _tool()
 	var out: Vector3 = n[0] + n[1] + n[2] + n[3]
 	var clockwise: bool = (p[2] - p[0]).cross(p[1] - p[3]).dot(out) > 0.0
+	var turn := at.basis.inverse().transposed()  # so a squashed ball takes the light like one
 	for i in ([0, 1, 2, 0, 2, 3] if clockwise else [0, 2, 1, 0, 3, 2]):
 		st.set_color(col)
-		st.set_normal((at.basis * (n[i] as Vector3)).normalized())
+		st.set_normal((turn * (n[i] as Vector3)).normalized())
 		st.add_vertex(at * (p[i] as Vector3))
 
 

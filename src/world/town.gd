@@ -38,6 +38,7 @@ var _placed := {}  ## mesh -> {"at": Array[Transform3D], "material"}
 var _boxes := {}  ## ground kind -> Array[Transform3D] of unit boxes
 var _plants := Foliage.new()
 var _lawn := Grass.new()
+var _corners := {}  ## corner of a block -> [style, fence] of the first fence there
 var _last_house := ""
 
 
@@ -501,7 +502,48 @@ func _house(e: Dictionary, sc: float, width: float, model := "", inset := GARDEN
 		return null
 	_place_front(n, aabb, e, sc, inset)
 	Facades.paint(n, int(sc * 13.0 + e.line * 7.0))
+	if path.begins_with(SUBURB):
+		_climbers(n)
+		_house_number(n, e, sc)
 	return n
+
+
+## A rose on a trellis at the bare side wall of some houses.
+func _climbers(n: Node3D) -> void:
+	for side: Vector3 in [Vector3.RIGHT, Vector3.LEFT]:
+		var dice := absi(hash([n.position.round(), side])) % 100
+		if dice >= 45:
+			continue
+		var wall := Facades.bare(n, side, 2.7, 2.3)
+		if wall.is_empty():
+			continue
+		var at: Transform3D = wall[0]
+		# not always in the middle of the wall, and clear of its plinth
+		at.origin += at.basis.x * (wall[1] - 2.3) * 0.5 * (float(dice % 11) / 5.0 - 1.0) + at.basis.z * 0.19
+		place(Furniture.mesh("trellis"), at)
+		_plants.add_stretched("kletterrose", at)
+
+
+## A blue enamel plate beside the door, odd numbers on one side of the street, even ones on the other.
+func _house_number(n: Node3D, e: Dictionary, sc: float) -> void:
+	var at: Variant = Facades.beside_door(n)
+	if at == null or e.get("road") == null:
+		return
+	var road: Road = e.road
+	var number := 2 * int((sc - road.from) / 12.0) + (1 if e.line > road.centre else 2)
+	place(Furniture.mesh("number"), at)
+	var label := Label3D.new()
+	label.text = str(number)
+	label.font = preload("res://src/ui/fonts.gd").bold()
+	label.font_size = 64
+	label.pixel_size = 0.0030
+	label.outline_size = 0
+	label.shaded = true
+	label.double_sided = false
+	label.modulate = Color(0.97, 0.97, 0.97)
+	label.visibility_range_end = 40.0
+	label.transform = (at as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.022))
+	add_child(label)
 
 
 ## Moves n so its front sits `inset` behind the lot line and its middle is at sc along the edge.
@@ -641,6 +683,21 @@ func _fence(e: Dictionary, s0: float, s1: float, gaps: Array, spot: String, entr
 		fence = "latten_weiss" if spot == "zuhause" else "jaeger"
 	elif spot in ["baeckerei", "eisdiele", "kiosk"]:
 		return  # the shop front stands right at the sidewalk
+	# at the corner of a block two edges meet: the second one goes on with the fence of the first, and
+	# both end where they meet
+	for end in [[s0, e.s0], [s1, e.s1]]:
+		if absf(end[0] - end[1]) < 0.01:
+			var corner := _edge_point(e, end[0], e.line).snapped(Vector3.ONE * 0.1)
+			if not _corners.has(corner):
+				_corners[corner] = [style, fence]
+			elif spot == "":
+				style = _corners[corner][0]
+				fence = _corners[corner][1]
+	var inset: float = [0.05, 0.15, 0.07][style]
+	if absf(s0 - e.s0) < 0.01:
+		s0 += inset
+	if absf(s1 - e.s1) < 0.01:
+		s1 -= inset
 	if entry != INF:
 		var kind := fence if style == 1 else ("latten_weiss" if style == 0 else "mauer")
 		var turn := Basis(Vector3.UP, facing_yaw(e.out))
@@ -895,13 +952,22 @@ func _balloon(at: Vector3, rise: Vector3, colour: Color) -> void:
 	ball.material_override = mat
 	add_child(ball)
 	ball.position = at + rise
+	# the string hangs in a slack curve from the knot
+	var knot := at + rise - Vector3(0, 0.30, 0)
+	var s := Shapes.new()
+	s.finish("satin").tube(knot + Vector3(0, 0.035, 0), knot, 0.008, 0.026, colour.darkened(0.1), 8)
+	s.finish("matt")
+	var side := rise.cross(Vector3.UP).normalized() * 0.07
+	var last := at
+	for i in 12:
+		var t := (i + 1) / 12.0
+		var p := at.lerp(knot, t) + side * sin(t * TAU) * (1.0 - 0.4 * t) - Vector3(rise.x, 0, rise.z) * 0.35 * sin(t * PI)
+		s.tube(last, p, 0.0045, 0.0045, Color(0.93, 0.92, 0.88), 5, false)
+		last = p
 	var string := MeshInstance3D.new()
-	var line := BoxMesh.new()
-	line.size = Vector3(0.015, rise.length(), 0.015)
-	string.mesh = line
+	string.mesh = s.commit()
+	string.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(string)
-	string.position = at + rise * 0.5
-	string.basis = Basis(Quaternion(Vector3.UP, rise.normalized()))
 
 
 func _school(e: Dictionary, sc: float) -> void:
@@ -1091,8 +1157,8 @@ func _square(b: Dictionary) -> void:
 ## The market fountain: a basin of water with four jets falling from the bowl.
 func _fountain(at: Vector3) -> void:
 	place(Furniture.mesh("fountain"), Transform3D(Basis(Vector3.UP, PI / 8), at))
-	add_child(Pond.water(at + Vector3(0, 0.48, 0), 1.9))
-	add_child(Pond.water(at + Vector3(0, 1.73, 0), 0.88))
+	add_child(Pond.water(at + Vector3(0, 0.48, 0), 1.9, 0.36))
+	add_child(Pond.water(at + Vector3(0, 1.73, 0), 0.88, 0.08))
 	add_child(FountainJets.new(at))
 
 
@@ -1127,9 +1193,9 @@ func _street_details() -> void:
 	for j in map.junctions:
 		var xr: Road = j.x_road
 		var zr: Road = j.z_road
-		# on two opposite corners, just inside the garden
+		# on two opposite corners, close to the fence of the garden
 		for c: Vector2 in [Vector2(1, 1), Vector2(-1, -1)]:
-			var at: Vector3 = j.pos + Vector3(c.x * (zr.width * 0.5 + TownMap.SIDEWALK + 0.25), 0, c.y * (xr.width * 0.5 + TownMap.SIDEWALK + 0.25))
+			var at: Vector3 = j.pos + Vector3(c.x * (zr.width * 0.5 + TownMap.SIDEWALK - 0.08), 0, c.y * (xr.width * 0.5 + TownMap.SIDEWALK - 0.08))
 			at.y = Y
 			if map.road_at(at) != null or absf(at.x) > TownMap.EDGE - 2.0 or at.z < TownMap.GREEN.end.y:
 				continue
@@ -1255,4 +1321,4 @@ func _park_gate(e: Dictionary) -> void:
 		hedge(Vector3(x, Y, e.line + 1.0 + len * 0.5), Vector3(len, 1.2, 0.8), PI / 2)
 		_plants.add("hortensie", Vector3(TownMap.GATE_X + side * (TownMap.GATE_HALF + 0.45), Y, door.z + 1.1), 0.95, side)
 		for k in 2:
-			_plants.add("birke", Vector3(TownMap.GATE_X + side * (5.0 + 3.0 * k), Y, e.line + 6.0 + 7.0 * k), 8.5, k * 2.1 + side)
+			_plants.add("birke", Vector3(TownMap.GATE_X + side * (5.0 + 3.0 * k), Y, e.line + 6.0 + 7.0 * k + 1.6 * side), 8.2 + 1.1 * side + 0.8 * k, k * 2.1 + side * 1.3)

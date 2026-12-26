@@ -101,6 +101,10 @@ func _bunting(a: Vector3, b: Vector3, sag: float, n: int) -> void:
 			_s.sheet([mid - d, mid + d, tip, tip], out, c)
 			_s.sheet([mid - d, mid + d, tip, tip], -out, c)
 		last = p
+	for end in [a, b]:  # tied to an iron eye
+		_s.finish("metal").ball(end, 0.03, Color(0.45, 0.46, 0.48), 6, 8)
+		_s.tube(end, end + Vector3(0, 0, 0.10 if end == b else -0.10), 0.012, 0.012, Color(0.45, 0.46, 0.48), 6)
+	_s.finish("matt")
 
 
 ## A child's scooter leaning on the rack, its front to +Z.

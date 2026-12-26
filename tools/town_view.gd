@@ -4,7 +4,7 @@ extends Node3D
 ## (yaw and pitch in degrees; yaw 0 looks north.) Several views in one run, one per --at time:
 ## --cam="x,y,z,yaw,pitch;x,y,z,yaw,pitch;..." With --costs it holds the first view and prints the GPU
 ## time with one feature after another switched off. --bikes=x,z and --fleet=x,z put vehicles there,
-## --people=x,z the people.
+## --people=x,z the people, --oddities=x,z the elephant, the steamroller and the snail.
 
 func _ready() -> void:
 	var shots := preload("res://src/util/shots.gd").new()
@@ -38,6 +38,19 @@ func _ready() -> void:
 			add_child(c)
 			c.setup(models[k], Vector3(at[0] + k % 6 * 3.4, 0.05, at[1] - k / 6 * 8.0), Vector3.BACK, 0.0)
 			c.set_process(false)
+	if Args.has("oddities"):
+		# --oddities=x,z: the punishers that are no Kenney vehicles, side by side there, facing east
+		var at := Args.value("oddities").split_floats(",")
+		var punisher := Punisher.new()
+		add_child(punisher)
+		for k in 3:
+			var e := Punisher.find(["elefant", "dampfwalze", "schnecke"][k])
+			var n: Node3D = punisher._model(e, e.model)
+			n.position = Vector3(at[0], 0.05, at[1] + k * 6.0)
+			n.rotation.y += PI / 2
+			if n is Elephant:
+				(n as Elephant).walk(0.9, 1.0)
+			add_child(n)
 	if Args.has("people"):
 		# --people=x,z: every character in two rows there
 		var at := Args.value("people").split_floats(",")

@@ -29,6 +29,8 @@ const KINDS := {
 		"dark": Color(0.05, 0.12, 0.03), "light": Color(0.36, 0.53, 0.17)},
 	"heckenende": {"h": 1.0, "clear": 0.0, "slab": true, "end": true, "cards": 42, "size": 0.32, "cell": 0,
 		"dark": Color(0.05, 0.12, 0.03), "light": Color(0.36, 0.53, 0.17)},
+	"kletterrose": {"h": 2.5, "clear": 0.0, "climb": true, "cards": 13, "size": 0.34, "cell": 0, "heads": 46,
+		"dark": Color(0.08, 0.18, 0.05), "light": Color(0.38, 0.56, 0.19)},
 	"busch": {"h": 1.3, "clear": 0.0, "r": 0.0, "mid": 0.55, "rx": 0.62, "ry": 0.5, "puffs": 8, "pr": 0.42,
 		"cards": 13, "size": 0.5, "cell": 0, "dark": Color(0.08, 0.17, 0.05), "light": Color(0.40, 0.57, 0.20)},
 	"hortensie": {"h": 1.2, "clear": 0.0, "r": 0.0, "mid": 0.45, "rx": 0.62, "ry": 0.42, "puffs": 11, "pr": 0.4,
@@ -226,6 +228,8 @@ static func _grow(kind: String, variant: int, detail: int) -> ArrayMesh:
 	var fruit := Part.new()
 	if k.has("slab"):
 		_grow_hedge(k, rng, detail, leaves)
+	elif k.has("climb"):
+		_grow_climber(k, rng, detail, wood, leaves, heads)
 	elif k.has("cone"):
 		_grow_cone(k, rng, detail, wood, leaves)
 	else:
@@ -237,6 +241,8 @@ static func _grow(kind: String, variant: int, detail: int) -> ArrayMesh:
 		var pairs := [[Color(0.45, 0.42, 0.72), Color(0.74, 0.74, 0.96)], [Color(0.72, 0.30, 0.46), Color(0.98, 0.68, 0.78)]]
 		if kind == "blumen":
 			pairs = [[Color(0.75, 0.16, 0.14), Color(0.98, 0.45, 0.30)], [Color(0.85, 0.52, 0.08), Color(1.0, 0.86, 0.30)]]
+		elif kind == "kletterrose":
+			pairs = [[Color(0.66, 0.10, 0.16), Color(0.93, 0.30, 0.34)], [Color(0.86, 0.72, 0.62), Color(1.0, 0.95, 0.86)]]
 		heads.commit(m, _leaf_material("%s_%d" % [kind, variant], pairs[variant][0], pairs[variant][1]))
 	if k.has("fruit"):
 		var mat := StandardMaterial3D.new()
@@ -291,6 +297,16 @@ static func _grow_crown(k: Dictionary, rng: RandomNumberGenerator, detail: int, 
 			var round: Vector3 = (out * 0.65 + (p - mid - lean).normalized() * 0.6).normalized()
 			var sway: float = clampf(rel, 0.0, 1.0)
 			leaves.card(p, face, round, at, size * rng.randf_range(0.8, 1.2), rng.randf() * TAU, k.cell, shade, sway, rng.randf())
+		if k.has("birch") and dir.y < 0.75 and detail != Detail.HILL:
+			# the twigs of a birch hang down from the outside of the crown
+			for twig in (3 if not simple else 1):
+				var way := Vector3(dir.x, 0, dir.z).normalized().rotated(Vector3.UP, rng.randf_range(-0.8, 0.8))
+				var tip := at + way * pr * rng.randf_range(0.55, 0.95)
+				for q in ([0, 1, 2, 3, 4] if not simple else [1, 3]):
+					tip += (1.0 if not simple else 2.0) * Vector3(way.x * 0.05, -0.27, way.z * 0.05)
+					var face := (way + Vector3(rng.randf() - 0.5, 0.0, rng.randf() - 0.5) * 1.2).normalized()
+					leaves.card(tip, face, (way + Vector3.UP * 0.4).normalized(), at, lerpf(0.62, 0.34, q / 4.0) * (1.0 if not simple else 1.7), rng.randf() * TAU, k.cell,
+						0.80, 1.0 + 0.25 * q, rng.randf())
 	if k.has("heads"):
 		var many: int = k.heads if not simple else k.heads / 2
 		for i in many:
@@ -354,10 +370,45 @@ static func _grow_hedge(k: Dictionary, rng: RandomNumberGenerator, detail: int, 
 			out = Vector3(0, 0, side)
 		var edge := smoothstep(0.7, 1.0, p.y) * smoothstep(0.25, 0.5, absf(p.z))
 		out = (out + Vector3(0, 0.8 * edge, signf(p.z) * 0.8 * edge)).normalized()
-		p -= out * 0.05
+		# this year's shoots stand out of the cut
+		p += out * (rng.randf_range(0.02, 0.10) if i % 7 == 0 else -0.05)
 		var face := (out + Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.5) * 1.1).normalized()
 		leaves.card(p, face, out, p - out * 0.2, k.size * rng.randf_range(0.8, 1.25) * [1.0, 1.5, 2.2][detail], rng.randf() * TAU,
 			k.cell, lerpf(0.45, 0.95, p.y) * rng.randf_range(0.8, 1.05), 0.25, rng.randf())
+
+
+## A rose on a trellis (Furniture "trellis"): the wall is behind it, seen from +Z, the plant 2 m wide.
+## Canes fan out from one root, puffs of leaves sit along them and the blossoms on the puffs.
+static func _grow_climber(k: Dictionary, rng: RandomNumberGenerator, detail: int, wood: Part, leaves: Part, heads: Part) -> void:
+	var puffs: Array[Vector3] = []  # x, y, radius
+	for cane in 7:
+		var aim := (cane - 3) / 3.0 + rng.randf_range(-0.1, 0.1)
+		var reach: float = k.h * (1.0 - 0.22 * absf(aim)) * rng.randf_range(0.58, 1.0)
+		var last := Vector3(aim * 0.12, 0.0, 0.05)
+		for i in 7:
+			var t := (i + 1) / 7.0
+			var q := Vector3(aim * 0.88 * smoothstep(0.0, 0.6, t) + rng.randf_range(-0.05, 0.05), reach * t, 0.06)
+			if detail == Detail.NEAR:
+				wood.limb(last, q, lerpf(0.020, 0.008, t), lerpf(0.017, 0.006, t), 5)
+			last = q
+			if t > 0.2:
+				puffs.append(Vector3(q.x, q.y, lerpf(0.27, 0.13, t) * rng.randf_range(0.7, 1.2)))
+	var many: int = [k.cards, 4, 2][detail]
+	for puff in puffs:
+		var at := Vector3(puff.x, puff.y, 0.05)
+		for i in many:
+			var out := Vector3(rng.randfn(0.0, 0.6), rng.randfn(0.1, 0.6), rng.randf_range(0.25, 1.0)).normalized()
+			var p := at + out * puff.z * Vector3(1.0, 1.0, 0.9) * rng.randf_range(0.6, 1.0)
+			var face := (out + Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.3) * 0.9).normalized()
+			leaves.card(p, face, (out + Vector3(0, 0.5, 0.5)).normalized(), at, k.size * rng.randf_range(0.75, 1.15) * [1.0, 1.55, 2.0][detail],
+				rng.randf() * TAU, k.cell, lerpf(0.55, 1.0, smoothstep(0.05, 0.28, p.z)), 0.2, rng.randf())
+	for i in ([k.heads, k.heads / 2, 0][detail] as int):
+		var puff := puffs[rng.randi() % puffs.size()]
+		var out := Vector3(rng.randfn(0.0, 0.45), rng.randfn(0.2, 0.4), 1.0).normalized()
+		var p := Vector3(puff.x, puff.y, 0.07) + out * puff.z * 1.02
+		for q in (2 if detail == Detail.NEAR else 1):
+			var f := (out + Vector3(rng.randf() - 0.5, rng.randf() - 0.5, 0.0) * 1.2).normalized()
+			heads.card(p, f, out, p - out * 0.2, 0.21 if detail == Detail.NEAR else 0.30, rng.randf() * TAU, 3, 1.0, 0.3, rng.randf())
 
 
 static func _bark(birch: bool) -> ShaderMaterial:

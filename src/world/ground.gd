@@ -23,7 +23,6 @@ static func material(kind: int, road: Road = null) -> ShaderMaterial:
 		m.set_shader_parameter("cloud", load(TEX + "concrete.png"))
 		if road and (road.is_main() or road.is_collector()):
 			m.set_shader_parameter("marks", 1 if road.is_main() else 2)
-			m.set_shader_parameter("road_width", road.width)
 			var gaps := PackedVector2Array()
 			for c in TownMap.CROSSINGS:
 				gaps.append(Vector2(c.x, TownMap.CROSSING_HALF + 4.0))
@@ -32,6 +31,7 @@ static func material(kind: int, road: Road = null) -> ShaderMaterial:
 			m.set_shader_parameter("line_gaps", gaps)
 		if road:
 			m.set_shader_parameter("road_centre", road.centre)
+			m.set_shader_parameter("road_width", road.width)
 		_mats[key] = m
 	return _mats[key]
 

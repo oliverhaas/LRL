@@ -17,6 +17,7 @@ const DOORS := [Color(0.42, 0.27, 0.18), Color(0.20, 0.36, 0.30), Color(0.24, 0.
 
 static var _materials := {}
 static var _doors := {}  ## model path -> foot of its door
+static var _sides := {}  ## model path + side -> its faces toward that side
 static var _bushes := {}  ## model path -> [foot, height] of the bushes in its planters
 
 
@@ -104,6 +105,100 @@ static func panes(n: Node3D) -> Array[AABB]:
 						found.remove_at(i)
 				found.append(box)
 	return found
+
+
+## What a look at side `out` (a main direction of the model) meets at `across` (its x or z) and `y`, in
+## the model's own measure: [how far out, whether it is bare wall], or [] for nothing.
+static func _meets(n: Node3D, out: Vector3, across: float, y: float) -> Array:
+	var key := n.scene_file_path + str(out)
+	if not _sides.has(key):
+		var found := []
+		for m in n.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			var to_n := n.global_transform.affine_inverse() * mi.global_transform
+			for k in mi.mesh.get_surface_count():
+				var arrays := mi.mesh.surface_get_arrays(k)
+				var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				for i in range(0, idx.size(), 3):
+					var a := to_n * v[idx[i]]
+					var b := to_n * v[idx[i + 1]]
+					var c := to_n * v[idx[i + 2]]
+					var normal: Vector3 = to_n.basis * (arrays[Mesh.ARRAY_NORMAL][idx[i]] as Vector3)
+					if normal.normalized().dot(out) < 0.35:
+						continue
+					var uv: Vector2 = arrays[Mesh.ARRAY_TEX_UV][idx[i]]
+					var cell := int(fposmod(uv.x, 1.0) * 16.0)
+					var wall := normal.normalized().dot(out) > 0.95 and uv.y >= 0.5 and uv.y < 0.75 and cell >= 6 and cell < 8
+					var pts := PackedVector2Array()
+					for q: Vector3 in [a, b, c]:
+						pts.append(Vector2(q.z if absf(out.x) > 0.5 else q.x, q.y))
+					found.append([pts, (a + b + c).dot(out) / 3.0, wall])
+		_sides[key] = found
+	var best := []
+	for f: Array in _sides[key]:
+		var pts: PackedVector2Array = f[0]
+		if (best.is_empty() or f[1] > best[0]) and Geometry2D.point_is_inside_triangle(Vector2(across, y), pts[0], pts[1], pts[2]):
+			best = [f[1], f[2]]
+	return best
+
+
+## The widest stretch of bare wall on the side `out` of a standing building, `tall` metres high:
+## where it is (its foot in the world, turned so that +Z comes out of the wall) and its width in
+## metres, or [] when it is narrower than `least`. The plinth below 0.9 m does not count.
+static func bare(n: Node3D, out: Vector3, tall: float, least: float) -> Array:
+	var s := n.global_transform.basis.y.length()
+	const STEP := 0.3
+	var best := []
+	var from := INF
+	var depth := 0.0
+	var reach := 9.0
+	var u := -reach
+	while u <= reach:
+		var here := INF
+		for k in 5:
+			var hit := _meets(n, out, u / s, lerpf(0.95, tall, k / 4.0) / s)
+			if hit.is_empty() or not hit[1] or here != INF and absf(hit[0] - here) * s > 0.03:
+				here = INF
+				break
+			here = hit[0]
+		if here != INF and from != INF and absf(here - depth) * s > 0.03:
+			here = INF
+		if here != INF and from == INF:
+			from = u
+			depth = here
+		elif here == INF and from != INF:
+			var wide := u - STEP - from
+			if wide >= least and (best.is_empty() or wide > best[1]):
+				var side := Vector3(0, 0, 1) if absf(out.x) > 0.5 else Vector3(1, 0, 0)
+				var foot := n.global_transform * (out * depth + side * (from + wide * 0.5) / s)
+				var way := (n.global_transform.basis * out).normalized()
+				best = [Transform3D(Basis(Vector3.UP, atan2(way.x, way.z)), foot), wide]
+			from = INF
+		u += STEP
+	return best
+
+
+## Where a number plate fits beside the front door: on bare wall, at the height of the eyes, turned so
+## that +Z comes out of the wall; null when there is no such place.
+static func beside_door(n: Node3D) -> Variant:
+	var at := door(n)
+	if at == Vector3.INF:
+		return null
+	var s := n.global_transform.basis.y.length()
+	var d := n.global_transform.affine_inverse() * at
+	for off in [0.95, -0.95, 1.15, -1.15, 1.4, -1.4]:
+		var depth := INF
+		for c: Vector2 in [Vector2(-0.17, -0.15), Vector2(0.17, -0.15), Vector2(-0.17, 0.15), Vector2(0.17, 0.15)]:
+			var hit := _meets(n, Vector3.FORWARD, d.x + (off + c.x) / s, (1.75 + c.y) / s)
+			if hit.is_empty() or not hit[1] or depth != INF and absf(hit[0] - depth) * s > 0.02:
+				depth = INF
+				break
+			depth = hit[0]
+		if depth != INF:
+			var way := (n.global_transform.basis * Vector3.FORWARD).normalized()
+			return Transform3D(Basis(Vector3.UP, atan2(way.x, way.z)), n.global_transform * Vector3(d.x + off / s, 1.75 / s, -depth))
+	return null
 
 
 ## The bushes in the planters of a standing building as [foot, height]. The models have plain balls

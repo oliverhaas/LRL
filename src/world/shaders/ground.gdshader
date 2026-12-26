@@ -154,9 +154,14 @@ void fragment() {
 			}
 			c = mix(c, white, m * worn);
 		} else {
-			c = vec3(0.66, 0.33, 0.27) * (1.0 + 0.8 * v + 0.2 * macro);
-			float m = line(p.y - road_centre, 0.06) * step(fract(p.x / 4.0), 0.5);
-			c = mix(c, vec3(0.92, 0.92, 0.88), m * (0.8 + 0.4 * k.r));
+			// faded by the sun, paler where the wheels run
+			c = mix(vec3(0.585, 0.335, 0.285), vec3(0.60, 0.40, 0.35), k2) * (1.0 + 0.8 * v + 0.35 * macro);
+			float a = abs(p.y - road_centre);
+			c = mix(c, vec3(0.60, 0.47, 0.42), 0.35 * smoothstep(0.5, 0.0, abs(a - road_width * 0.25)));
+			c *= mix(0.84, 1.0, smoothstep(road_width * 0.5, road_width * 0.5 - 0.45, a));
+			float m = line(a, 0.05) * step(fract(p.x / 4.0), 0.5);
+			m = max(m, line(a - road_width * 0.5 + 0.16, 0.04));
+			c = mix(c, vec3(0.88, 0.88, 0.84), m * clamp(0.35 + 1.1 * k.r, 0.0, 0.92));
 		}
 	} else if (kind == 1) {
 		vec2 q = p / 0.4;
@@ -276,14 +281,31 @@ void fragment() {
 		vec3 k = texture(tex, p * 1.1).rgb;
 		c = vec3(0.90, 0.90, 0.87) * (1.0 + 0.6 * (k.r - 0.5));
 		// tyres have worn it a little
-		c = mix(c, vec3(0.62, 0.62, 0.62), smoothstep(0.60, 0.80, texture(cloud, p * 0.5).g) * 0.35);
+		c *= 1.0 - 0.16 * smoothstep(0.45, 0.80, texture(cloud, p * 0.5).g);
+		// and chipped it down to the asphalt in small flakes where they drive most
+		float flake = texture(cloud, p * 5.3 + 0.4).g * 0.6 + k.g * 0.4;
+		float often = 0.10 * smoothstep(0.40, 0.75, texture(cloud, p * 0.45 + 0.7).g);
+		c = mix(c, vec3(0.50, 0.50, 0.50), smoothstep(0.66, 0.72, flake + often) * 0.42);
 		rough = 0.8;
 	} else {
 		vec3 k = texture(tex, s * 0.7).rgb;
 		nm = texture(tex_n, s * 0.7).xyz * 2.0 - 1.0;
 		bump = 0.45;
 		c = vec3(0.735, 0.725, 0.70) * (1.0 + 0.7 * (k.r - 0.5) + 0.2 * macro);
-		if (!flat_) c *= mix(0.80, 1.0, smoothstep(0.15, 0.45, wpos.y));
+		if (!flat_) {
+			c *= mix(0.80, 1.0, smoothstep(0.15, 0.45, wpos.y));
+			// the boards it was cast between: a seam every 2.5 m and every 1.25 m up, holes of the ties
+			vec2 q = (s + vec2(0.4, -0.1)) / vec2(2.5, 1.25);
+			vec2 board = floor(q);
+			c *= 0.95 + 0.10 * hash(board + 2.2);
+			float seam = joints(q, vec2(0.0022, 0.0044), fwidth(q));
+			c = mix(c, c * 0.62, seam * 0.8);
+			vec2 h = abs(fract(q) - 0.5) - vec2(0.36, 0.26);
+			float hole = 1.0 - smoothstep(0.014, 0.022, length(h * vec2(2.5, 1.25)));
+			c = mix(c, c * 0.5, hole * fade_out(fwidth(q) * 6.0));
+			// rain leaves dark streaks below the top
+			c *= 1.0 - 0.13 * smoothstep(0.55, 0.8, texture(cloud, vec2(s.x * 0.9, s.y * 0.06)).g);
+		}
 	}
 	vec3 wn = normalize(n + t * (nm.x * bump + tilt.x) + b * (nm.y * (flat_ ? -1.0 : 1.0) * bump + tilt.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);

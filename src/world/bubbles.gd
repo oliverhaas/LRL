@@ -11,7 +11,7 @@ const EVERY := 0.9  ## seconds between two bubbles
 const REACH := 0.8  ## a child catches the bubbles this close, across the ground
 const TOP := 2.3  ## and no higher than this
 const EMMA_SPEED := 1.3
-const EMMA_RADIUS := 0.7
+const EMMA_RADIUS := 1.1  ## with the child's own radius: far enough that her head does not fill the view
 const POP_SEC := 0.15
 const RIPE := 0.6  ## a bubble can be caught once it is this old (not straight from the wand)
 

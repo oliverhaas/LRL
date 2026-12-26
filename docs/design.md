@@ -238,4 +238,10 @@ and children want to see it again.
   its name too.
 - Nothing pops in or flickers when the child walks. No plant stands on a sidewalk or in a house.
 - Pedestrians step 1.4 m aside for the child, or a head fills the whole view.
+- The elephant, the steamroller and the snail are our own models: wrinkled hide and flapping ears, a
+  steam engine with a driver, turning wheels and smoke, a striped shell and eyes on stalks. The
+  joke works only when they look as good as the town.
+- Knocked over, the child has spiral eyes and stars circle above the head: funny, never hurt.
+- Bare side walls have a trellis with a climbing rose. Birches have hanging twigs.
+- Hints are dark on a cream label, like the rest of the screen texts: white text gets lost in clouds.
 - `tests/test_models.gd` checks that every face of the built models is the right side out.

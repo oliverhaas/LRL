@@ -13,6 +13,11 @@ static func mesh(name: String) -> Mesh:
 				return _meshes[name]
 			"tub":
 				_tub(s)
+			"number":  # enamel plate for a house number, +Z in front
+				s.finish("gloss").box(Vector3(0, 0, 0.010), Vector3(0.30, 0.25, 0.014), Color(0.93, 0.94, 0.95), Basis.IDENTITY, 0.005)
+				s.box(Vector3(0, 0, 0.012), Vector3(0.275, 0.225, 0.014), Color(0.05, 0.20, 0.50), Basis.IDENTITY, 0.004)
+			"trellis":
+				_trellis(s)
 			"grate":
 				_grate(s)
 			"lamp":
@@ -302,3 +307,16 @@ static func _gate(s: Shapes, style: String) -> void:
 		else:
 			s.box(Vector3(side * 0.54, 0.52, 0.03), Vector3(0.10, 1.2, 0.10), wood * 0.92, Basis.IDENTITY, 0.01)
 			s.box(Vector3(side * 0.54, 1.14, 0.03), Vector3(0.13, 0.04, 0.13), wood * 0.85, Basis.IDENTITY, 0.01)
+
+
+## Laths for a climbing plant, 1.9 m wide and 2.45 m tall, +Z in front.
+static func _trellis(s: Shapes) -> void:
+	var lath := Color(0.47, 0.30, 0.17)
+	s.finish("satin")
+	for i in 6:
+		s.box(Vector3(-0.90 + i * 0.36, 1.22, 0.0), Vector3(0.045, 2.45, 0.022), lath, Basis.IDENTITY, 0.005)
+	for i in 6:
+		s.box(Vector3(0, 0.32 + i * 0.40, 0.022), Vector3(1.94, 0.045, 0.022), lath, Basis.IDENTITY, 0.005)
+	for x: float in [-0.54, 0.54]:
+		for y: float in [0.72, 1.92]:
+			s.box(Vector3(x, y, -0.09), Vector3(0.05, 0.05, 0.18), Color(0.45, 0.46, 0.48))

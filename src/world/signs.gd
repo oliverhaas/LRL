@@ -173,16 +173,20 @@ static func post(tex: Texture2D, size: Vector2, pos: Vector3, face: Vector3, hei
 	var root := Node3D.new()
 	root.position = pos
 	root.rotation.y = atan2(face.x, face.z)
+	var zinc := Color(0.66, 0.68, 0.70)
+	var iron := Shapes.new().finish("metal")
+	iron.turned([Vector2(0.075, 0.0), Vector2(0.075, 0.025), Vector2(0.042, 0.04), Vector2(0.04, height + size.y - 0.14),
+		Vector2(0.044, height + size.y - 0.14), Vector2(0.044, height + size.y - 0.11), Vector2(0.0, height + size.y - 0.09)], zinc, 14)
+	# on the back two rails along the sign, each with a clamp round the pole
+	for y in [0.28, 0.72]:
+		var h: float = height - 0.1 + size.y * y
+		iron.box(Vector3(0, h, 0.048), Vector3(size.x * 0.62, 0.035, 0.014), zinc.lightened(0.1), Basis.IDENTITY, 0.004)
+		iron.box(Vector3(0, h, -0.046), Vector3(0.12, 0.035, 0.012), zinc.lightened(0.1), Basis.IDENTITY, 0.003)
+		for x in [-1.0, 1.0]:
+			iron.box(Vector3(x * 0.05, h, 0.0), Vector3(0.012, 0.035, 0.09), zinc.lightened(0.1))
+			iron.ball(Vector3(x * 0.066, h, -0.02), 0.011, zinc.lightened(0.2), 5, 6)
 	var pole := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.04
-	cyl.bottom_radius = 0.04
-	cyl.height = height
-	pole.mesh = cyl
-	var grey := StandardMaterial3D.new()
-	grey.albedo_color = Color(0.6, 0.62, 0.65)
-	pole.material_override = grey
-	pole.position.y = height * 0.5
+	pole.mesh = iron.commit()
 	root.add_child(pole)
 	var front := StandardMaterial3D.new()
 	front.albedo_texture = tex
@@ -192,8 +196,8 @@ static func post(tex: Texture2D, size: Vector2, pos: Vector3, face: Vector3, hei
 	back.albedo_texture = tex
 	back.albedo_color = Color(0, 0, 0)
 	back.emission_enabled = true
-	back.emission = Color(0.42, 0.43, 0.45)
-	back.emission_energy_multiplier = 0.4
+	back.emission = Color(0.50, 0.52, 0.54)
+	back.emission_energy_multiplier = 0.55
 	back.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	for side in [1.0, -1.0]:
 		var q := MeshInstance3D.new()
@@ -201,7 +205,7 @@ static func post(tex: Texture2D, size: Vector2, pos: Vector3, face: Vector3, hei
 		quad.size = size
 		q.mesh = quad
 		q.material_override = front if side > 0 else back
-		q.position = Vector3(0, height + size.y * 0.5 - 0.1, 0.05 * side)
+		q.position = Vector3(0, height + size.y * 0.5 - 0.1, 0.058 if side > 0 else 0.056)
 		q.rotation.y = 0.0 if side > 0 else PI
 		root.add_child(q)
 	return root

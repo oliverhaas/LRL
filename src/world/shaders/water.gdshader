@@ -10,6 +10,8 @@ uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform sampler2D mirror : filter_linear, repeat_disable;
 uniform float mirrored = 0.0;
 uniform float wider = 1.0;
+uniform bool basin = false; // the fountain: clear water over pale tiles
+uniform float deep = 0.4;
 uniform vec3 pond; // x, z, radius
 uniform vec4 birds[8]; // x, z, heading: rings and a wake go out from each
 
@@ -69,13 +71,28 @@ void fragment() {
 	vec3 bed = mix(vec3(0.135, 0.125, 0.065), vec3(0.020, 0.050, 0.036), smoothstep(0.0, 2.2, shore + (gust - 0.5) * 0.8));
 	bed *= 0.75 + 0.6 * texture(noise_map, p * 0.4 + n * 0.4).r;
 	vec3 seen = sky_at(r);
+	if (basin) {
+		// the floor, bent by the water, with the light the waves throw on it
+		vec2 b = p - v.xz / max(v.y, 0.25) * deep * 0.72 + n * 0.5;
+		vec2 q = (b - pond.xy) / 0.16;
+		vec2 fw = fwidth(p / 0.16);
+		vec2 g = abs(fract(q) - 0.5);
+		float joint = max(smoothstep(0.44, 0.48, g.x), smoothstep(0.44, 0.48, g.y)) * clamp(1.4 - max(fw.x, fw.y) * 2.5, 0.0, 1.0);
+		float id = fract(sin(dot(floor(q), vec2(127.1, 311.7))) * 43758.55);
+		bed = mix(vec3(0.150, 0.400, 0.420), vec3(0.260, 0.540, 0.530), id) * mix(1.0, 0.72, joint);
+		float w1 = texture(noise_map, b * 0.55 + vec2(TIME * 0.045, TIME * 0.02)).g;
+		float w2 = texture(noise_map, b.yx * 0.62 - vec2(TIME * 0.03, TIME * 0.05)).g;
+		float net = pow(clamp(1.0 - abs(w1 - w2) * 7.0, 0.0, 1.0), 3.0);
+		bed *= 0.80 + 0.75 * net;
+		bed *= mix(0.45, 1.0, smoothstep(0.0, 0.35, pond.z - distance(b, pond.xy)));
+	}
 	if (mirrored > 0.0) {
 		vec3 tilt = (VIEW_MATRIX * vec4(wn - vec3(0.0, 1.0, 0.0), 0.0)).xyz;
 		vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) - 0.5 + vec2(tilt.x, tilt.y - tilt.z) * vec2(0.45, 0.8);
 		seen = mix(seen, texture(mirror, clamp(uv / wider + 0.5, 0.002, 0.998)).rgb, mirrored);
 	}
 	// a thin bright line where the ripples lick the stones
-	float lick = smoothstep(0.10, 0.02, shore - 0.03 * sin(TIME * 1.3 + atan(p.y - pond.y, p.x - pond.x) * 9.0) - 0.30);
+	float lick = basin ? 0.0 : smoothstep(0.10, 0.02, shore - 0.03 * sin(TIME * 1.3 + atan(p.y - pond.y, p.x - pond.x) * 9.0) - 0.30);
 	ALBEDO = vec3(0.0);
 	EMISSION = mix(bed, seen, fres) + vec3(0.05, 0.055, 0.05) * lick;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);

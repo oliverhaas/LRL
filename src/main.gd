@@ -483,7 +483,8 @@ func _update_hud(p: Vector3) -> void:
 			title = "Warte, bis die Autos stehen!"
 		elif shown and map.peeking(p) and not look.is_safe():
 			title = "Hier siehst du alles: links, rechts, links!"
-		hud.show_curb(shown, look.progress(), look.is_safe(), turned, title)
+		var bikes := _curb_road != null and _curb_road.is_bike()
+		hud.show_curb(shown, look.progress(), look.is_safe(), turned, title, "Am Radweg" if bikes else "Am Bordstein")
 	var to: Vector3 = _goal().pos - p
 	to.y = 0.0
 	hud.show_compass(player.look_dir().signed_angle_to(to.normalized(), Vector3.UP), to.length())

@@ -19,6 +19,8 @@ const STOP_BACK := 1.2  ## the stop lines are this far before a crossing
 const WAIT_REACH := TownMap.CURB_ZONE + 0.2  ## how far from the kerb a child counts as waiting
 const LOOK_AHEAD := 45.0
 
+const FACE := 0.33  ## the lamps are this far in front of the middle of the post
+
 var map: TownMap
 var light := Light.CARS_GREEN
 var requested := false
@@ -169,67 +171,115 @@ func _build_ampel(c: Dictionary) -> void:
 	_lamp_materials("stop", Color(1.0, 0.15, 0.1), Signs.figure(false))
 	_lamp_materials("walk", Color(0.2, 1.0, 0.45), Signs.figure(true))
 	_lamp_materials("button", Color(1.0, 0.85, 0.3))
-	var grey := _flat(Color(0.55, 0.57, 0.6))
-	var dark := _flat(Color(0.13, 0.14, 0.15))
-	var yellow := _flat(Color(0.98, 0.78, 0.1))
 	for post in map.crossing_posts(c):
-		var pole := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.06
-		cyl.bottom_radius = 0.07
-		cyl.height = 3.3
-		pole.mesh = cyl
-		pole.material_override = grey
-		pole.position = post.pos + Vector3(0, 1.65, 0)
-		add_child(pole)
-		# the head for the cars, with red, amber and green
-		var head := _head(post.pos + Vector3(0, 2.75, 0), post.cars, Vector3(0.36, 1.0, 0.26), dark)
+		var pole := Shapes.new()
+		pole.at.origin = post.pos
+		pole.finish("metal").turned([Vector2(0.13, 0.0), Vector2(0.13, 0.03), Vector2(0.085, 0.06), Vector2(0.075, 0.5),
+			Vector2(0.062, 3.32), Vector2(0.066, 3.33), Vector2(0.05, 3.38), Vector2(0.0, 3.40)], Color(0.60, 0.62, 0.64), 20)
+		_model(self, pole)
+		# the head for the cars, with red, amber and green, on a white-edged board
+		var head := _head(post.pos + Vector3(0, 2.72, 0), post.cars, 0.34, 1.02, [0.33, 0.0, -0.33], true)
 		for i in 3:
 			var key: String = ["car_red", "car_amber", "car_green"][i]
 			var disc := MeshInstance3D.new()
-			var m := CylinderMesh.new()
-			m.top_radius = 0.11
-			m.bottom_radius = 0.11
-			m.height = 0.04
+			var m := SphereMesh.new()  # a lens, a little domed
+			m.radius = 0.115
+			m.height = 0.05
+			m.is_hemisphere = false
 			disc.mesh = m
 			disc.rotation.x = PI / 2
-			disc.position = Vector3(0, 0.31 - i * 0.31, 0.14)
+			disc.position = Vector3(0, 0.33 - i * 0.33, FACE)
 			head.add_child(disc)
 			_add_lamp(key, disc)
 		# the head for people across the road: red man above, green man below
-		var ped := _head(post.pos + Vector3(0, 1.85, 0), post.across, Vector3(0.36, 0.78, 0.24), dark)
+		var ped := _head(post.pos + Vector3(0, 1.85, 0), post.across, 0.35, 0.78, [0.18, -0.18], false)
 		for i in 2:
 			var quad := MeshInstance3D.new()
 			var q := QuadMesh.new()
-			q.size = Vector2(0.27, 0.34)
+			q.size = Vector2(0.27, 0.33)
 			quad.mesh = q
-			quad.position = Vector3(0, 0.18 - i * 0.36, 0.125)
+			quad.position = Vector3(0, 0.18 - i * 0.36, FACE + 0.006)
 			ped.add_child(quad)
 			_add_lamp("stop" if i == 0 else "walk", quad)
 		# the button box, toward the kerb this post stands on
-		var button := _head(post.pos + Vector3(0, 1.1, 0), -post.across, Vector3(0.18, 0.28, 0.14), yellow)
+		var button := Node3D.new()
+		button.position = post.pos + Vector3(0, 1.1, 0)
+		button.rotation.y = atan2(-post.across.x, -post.across.z)
+		add_child(button)
+		var box := Shapes.new().finish("satin")
+		box.box(Vector3(0, 0, 0.08), Vector3(0.18, 0.30, 0.12), Color(0.98, 0.78, 0.1), Basis.IDENTITY, 0.02)
+		box.box(Vector3(0, -0.02, 0.142), Vector3(0.13, 0.13, 0.008), Color(0.12, 0.13, 0.15), Basis.IDENTITY, 0.003)
+		box.ball(Vector3(0, -0.02, 0.145), 0.045, Color(0.82, 0.84, 0.86), 8, 16, Vector3(1, 1, 0.45))
+		for y in [-0.11, 0.11]:  # the clamps round the pole
+			box.finish("metal").tube(Vector3(0, y - 0.012, 0), Vector3(0, y + 0.012, 0), 0.084, 0.084, Color(0.72, 0.74, 0.76), 16)
+		_model(button, box)
 		var lamp := MeshInstance3D.new()
 		var bq := QuadMesh.new()
-		bq.size = Vector2(0.1, 0.05)
+		bq.size = Vector2(0.11, 0.045)
 		lamp.mesh = bq
-		lamp.position = Vector3(0, 0.07, 0.075)
+		lamp.position = Vector3(0, 0.095, 0.146)
 		button.add_child(lamp)
 		_add_lamp("button", lamp)
 
 
-## A box at pos whose front (local +Z) faces `face`.
-func _head(pos: Vector3, face: Vector3, size: Vector3, mat: Material) -> Node3D:
+## A signal head beside the post at `pos`, its lamps (heights in `lamps`) toward `face`: a housing in
+## one part per lamp with a visor over each, ribs on the back and two arms to the post. The lamps go
+## to z = FACE.
+func _head(pos: Vector3, face: Vector3, wide: float, tall: float, lamps: Array, board: bool) -> Node3D:
 	var n := Node3D.new()
 	n.position = pos
 	n.rotation.y = atan2(face.x, face.z)
 	add_child(n)
-	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	mi.mesh = b
-	mi.material_override = mat
-	n.add_child(mi)
+	var dark := Color(0.17, 0.18, 0.19)
+	var s := Shapes.new().finish("satin")
+	var each := tall / lamps.size()
+	var mid := FACE - 0.10
+	for y: float in lamps:
+		s.box(Vector3(0, y, mid), Vector3(wide, each - 0.012, 0.18), dark, Basis.IDENTITY, 0.025)
+		s.box(Vector3(0, y, mid - 0.10), Vector3(wide - 0.08, each - 0.09, 0.05), dark.lightened(0.05), Basis.IDENTITY, 0.02)
+		for k in 3:
+			s.box(Vector3(0, y + (k - 1) * 0.07, mid - 0.13), Vector3(wide - 0.14, 0.014, 0.02), dark.lightened(0.10))
+		for x in [-1.0, 1.0]:  # hinge and catch
+			s.box(Vector3(x * (wide * 0.5 + 0.004), y + 0.08, mid + 0.04), Vector3(0.02, 0.05, 0.03), dark.lightened(0.14), Basis.IDENTITY, 0.005)
+		if board:
+			_visor(s, Vector3(0, y, FACE - 0.012), 0.132, 0.20, dark)
+		else:
+			s.box(Vector3(0, y + each * 0.5 - 0.018, FACE + 0.045), Vector3(wide - 0.04, 0.012, 0.11), dark)
+			for x in [-1.0, 1.0]:
+				s.box(Vector3(x * (wide * 0.5 - 0.026), y + 0.05, FACE + 0.025), Vector3(0.012, each - 0.13, 0.07), dark)
+	if board:
+		s.box(Vector3(0, 0, mid - 0.03), Vector3(wide + 0.26, tall + 0.24, 0.012), Color(0.93, 0.93, 0.91), Basis.IDENTITY, 0.004)
+		s.box(Vector3(0, 0, mid - 0.03), Vector3(wide + 0.19, tall + 0.17, 0.018), dark, Basis.IDENTITY, 0.004)
+	s.finish("metal")
+	for y in [-1.0, 1.0]:
+		var at_y: float = y * (tall * 0.5 - 0.10)
+		s.box(Vector3(0, at_y, (mid - 0.14) * 0.5), Vector3(0.06, 0.045, mid - 0.10), Color(0.62, 0.64, 0.66), Basis.IDENTITY, 0.006)
+		s.tube(Vector3(0, at_y - 0.03, 0), Vector3(0, at_y + 0.03, 0), 0.085, 0.085, Color(0.62, 0.64, 0.66), 16)
+	_model(n, s)
 	return n
+
+
+## The hood over a round lamp: a tube cut off slanting, open below.
+static func _visor(s: Shapes, at: Vector3, r: float, reach: float, col: Color) -> void:
+	var last := []
+	for i in 19:
+		var a := lerpf(-0.75, PI + 0.75, i / 18.0)
+		var o := Vector3(cos(a), sin(a), 0)
+		var z := reach * lerpf(0.30, 1.0, smoothstep(-0.7, 0.9, sin(a)))
+		var now := [at + o * r, at + o * r + Vector3(0, 0, z), o]
+		if not last.is_empty():
+			var out: Vector3 = (o + (last[2] as Vector3)).normalized()
+			s.sheet([last[0], last[1], now[1], now[0]], out, col)
+			var inner := out * -0.006
+			s.sheet([(last[0] as Vector3) + inner, (last[1] as Vector3) + inner, (now[1] as Vector3) + inner, (now[0] as Vector3) + inner], -out, col.darkened(0.3))
+			s.sheet([last[1], (last[1] as Vector3) + inner, (now[1] as Vector3) + inner, now[1]], Vector3.BACK, col.lightened(0.12))
+		last = now
+
+
+static func _model(to: Node3D, s: Shapes) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = s.commit()
+	to.add_child(mi)
 
 
 func _add_lamp(key: String, mi: MeshInstance3D) -> void:
@@ -252,11 +302,3 @@ func _lamp_materials(key: String, color: Color, tex: Texture2D = null) -> void:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		on.emission_texture = tex
 	_on[key] = [on, off]
-
-
-static func _flat(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = 0.7
-	return m
-
