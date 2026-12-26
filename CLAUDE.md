@@ -72,8 +72,15 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 - `src/game/`: missions (errands), look check, punisher, knockout, autopilot (`ROUTES`), puff, sfx.
   The punisher appears `Punisher.near(e)` away (its nose), in `Punisher.lane_of(road, side)` or a
   given lane, drives straight (or along a route) without homing, and tests the child against the
-  model's extents: `hit` or `missed`. Knockout: the eyes ride with the body and glance back at the
-  punisher, then pull out; slow motion only from the hit on.
+  model's extents: `hit` or `missed`. It never appears in view: `punisher.eyes` is the player,
+  `seen(e, base, dir)` tests its `size(e)` box with `Player.sees(Player.box(...))` (camera frustum,
+  houses are no cover). `main._threat_due` tries the missed side, then the other, each at
+  `Punisher.dists(e)`, and waits while all are seen; `_summon_hidden` does the same for a route
+  (`_cut` shortens it) or comes from behind. `_hide_crowd` pushes a herd's crowd out of view.
+  `traffic.make_way(p, reach, eyes, in_way)` removes unseen cars and returns the seen ones in the
+  way; `main._sweep_on` puffs each when `punisher.reaches` it, the rest at the hit. `_cause.came`
+  is the side it came from (`side` is the side not checked). Knockout: the eyes ride with the body
+  and glance back at the punisher, then pull out; slow motion only from the hit on.
   Autopilot `{"wait": "zebra"|"green"|"driveway"|"raser"|"radweg"|"abbieger"}` steps stand still until
   `autopilot.check` says go; tests that drive careful routes over the Schulstraße set
   `check = game._may_cross`. A `"near"` on a `"to"` step sets how close counts (default 0.4 m).

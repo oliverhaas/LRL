@@ -106,16 +106,29 @@ func clear() -> void:
 	owners.clear()
 
 
-## Makes way for a knock-over at p: cars within reach vanish in a puff, the rest stop.
-func make_way(p: Vector3, reach := 28.0) -> void:
+## Makes way for a knock-over at p: all traffic stops. Cars within reach that eyes do not see leave
+## unseen; those they see stay and watch. Returns the ones of those that in_way says stand in the
+## way, for the caller to take off when the time comes. Without eyes, every car within reach goes in
+## a puff.
+func make_way(p: Vector3, reach := 28.0, eyes: Player = null, in_way := Callable()) -> Array[Car]:
 	halted = true
+	var left: Array[Car] = []
 	for c in cars.duplicate():
-		if Vector2(c.position.x - p.x, c.position.z - p.z).length() < reach:
+		if Vector2(c.position.x - p.x, c.position.z - p.z).length() >= reach:
+			continue
+		if eyes == null:
 			puff_away(c)
+		elif not eyes.sees(Player.box(c.position, c.heading, c.half_length, c.half_length, c.half_width, 2.2)):
+			remove(c)
+		elif in_way.is_valid() and in_way.call(c.position):
+			left.append(c)
+	return left
 
 
-## Takes a car off the street in a puff.
+## Takes a car off the street in a puff (none when it is gone already).
 func puff_away(c: Car) -> void:
+	if not is_instance_valid(c) or not cars.has(c):
+		return
 	var puff := preload("res://src/game/puff.gd").new()
 	add_child(puff)
 	puff.global_position = c.position + Vector3(0, 1.2, 0)

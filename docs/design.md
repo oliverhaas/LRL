@@ -191,3 +191,23 @@ and children want to see it again.
   what hit them, then the camera pulls out to the view from above; the body shows after the camera
   is out of it.
 - `--demo=dodge` steps out without looking and back again just in time.
+
+## Part 12: never in sight
+
+- A punisher appears only where the child cannot see it: all of its model, with a margin, lies
+  outside the camera's view. It comes from where the child is not looking. Houses do not count as
+  cover: something behind a house that the camera faces counts as seen.
+- It tries the side the child did not check first. When that side is in view (the child looks that
+  way now), it comes from the other side. When both are in view, it waits until one is not.
+- From that side it takes the nearest distance out of sight: about 0.6 s away at its speed first,
+  then nearer down to 3 m, then farther up to 30 m.
+- A herd or convoy moves each of its crowd farther back until none of them is in view.
+- No spawn puff and no poof sound: only the honk, from where it is.
+- Traffic stops. Cars out of sight leave unseen. Cars in view stay and watch; the ones in its way
+  (or right by the child) go in a puff when it gets to them, the rest of those at the hit (the child
+  flies that way).
+- The car backing out of the driveway, the van round the corner and the Spielstraße car: the
+  punisher takes their way when it can start there out of sight, else it comes from behind the
+  child.
+- The banner and the lesson say where it came from ("LINKS!"/"RECHTS!"), which is not always the
+  side the child did not check.

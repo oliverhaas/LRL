@@ -43,12 +43,25 @@ func _place(x: float, z: float, yaw: float) -> void:
 	game._go()
 
 
+## Does the child see any of the punisher, or any one of its crowd?
+func _sees_punisher() -> bool:
+	for m in game.punisher.vehicle.get_children():
+		var box := Town.mesh_aabb(m)
+		var corners := PackedVector3Array()
+		for i in 8:
+			corners.append(box.get_endpoint(i))
+		if game.player.sees(corners):
+			return true
+	return false
+
+
 func test_walking_straight_over_gets_you_knocked_over_and_taught() -> void:
 	game.autopilot = Autopilot.demo("careless", 0)
 	assert_true(_run_until(MainScript.State.DOOM, 8.0), "doom when stepping onto the road")
 	assert_eq(game._cause.side, "left")
 	assert_lt(game.punisher.vehicle.position.z, game.player.position.z, "left of east is north")
 	assert_lt(game.player.position.distance_to(game.punisher.vehicle.position), Punisher.NEAR_MAX + 4.0, "close by")
+	assert_false(_sees_punisher(), "where the child does not see it")
 	assert_true(game.player.controls, "the child keeps walking")
 	assert_eq(Engine.time_scale, 1.0, "at full speed")
 	assert_true(_run_until(MainScript.State.FLYING, 5.0), "the punisher hits")
@@ -84,6 +97,18 @@ func test_left_right_left_gets_you_to_the_bakery() -> void:
 	assert_true(_run_until(MainScript.State.BRIEF, 30.0), "reaches the bakery door")
 	assert_eq(game.mission, 1, "on to the playground")
 	assert_eq(game.knocks, 0)
+
+
+func test_it_comes_from_where_the_child_does_not_look() -> void:
+	_place(-3.4, 42.0, 0.0)
+	# over the street sideways, looking north (left) all the way, without the looks at the kerb
+	game.autopilot = Autopilot.new([{"move": Vector2(1, 0), "yaw": 0.0, "sec": 4.0}])
+	assert_true(_run_until(MainScript.State.DOOM, 4.0))
+	assert_eq(game._cause.side, "left", "left was not checked")
+	assert_eq(game._cause.came, "right", "but the child looks left, so it comes from the right")
+	assert_gt(game.punisher.vehicle.position.z, game.player.position.z, "right of east is south")
+	assert_false(_sees_punisher(), "behind the child")
+	assert_true(_run_until(MainScript.State.FLYING, 3.0), "and gets them in its lane")
 
 
 func test_looking_left_only_brings_it_from_the_right() -> void:
@@ -127,6 +152,7 @@ func test_the_hauptstrasse_always_ends_badly() -> void:
 	assert_true(_run_until(MainScript.State.DOOM, 10.0))
 	assert_eq(game._cause.kind, "main")
 	assert_gt(game.punisher.vehicle.get_child_count(), 4, "a whole crowd comes")
+	assert_false(_sees_punisher(), "all of it out of sight")
 	assert_true(_run_until(MainScript.State.LESSON, 15.0))
 	game.confirm()
 	assert_gt(game.player.position.z, -55.0, "back on the grass, south of the road")
@@ -372,6 +398,7 @@ func test_onto_the_radweg_without_looking_brings_a_bike_race() -> void:
 	var race: Node3D = game.punisher.vehicle
 	assert_eq(race.get_child_count(), Punisher.RADWEG[0].count, "the whole field")
 	assert_almost_eq(race.position.y, TownMap.BIKE_Y, 0.001, "rides on the Radweg")
+	assert_false(_sees_punisher(), "all of it out of sight")
 	assert_true(_run_until(MainScript.State.LESSON, 15.0))
 	game.confirm()
 	assert_almost_eq(game.player.position.x, TownMap.GATE_X, 0.3, "back at the Radweg")
@@ -417,6 +444,10 @@ func test_a_careful_child_waits_for_the_blinking_car() -> void:
 			assert_false(game.abbieger.coming(), "never on the side street while it comes")
 	assert_eq(blinked, 0b101, "it came blinking both ways: from the east, then from the west")
 	assert_eq(passed[0], 2, "and turned in before the child went, both times")
+	if game.knocks > 0:
+		var cc: Dictionary = game._cause.duplicate()
+		cc.erase("road")
+		printerr("DIAG cause=", cc, " t=", t, " pos=", game.player.position, " yaw=", game.player.yaw)
 	assert_eq(game.knocks, 0)
 	assert_eq(game.mission, 8, "back at Paul's: on to the ice cream")
 
@@ -429,11 +460,8 @@ func test_going_while_the_car_blinks() -> void:
 	assert_eq(game._cause.kind, "abbieger")
 	assert_eq(game._cause.road.name, "Spielplatzweg")
 	assert_null(game.abbieger.car, "the car went up in a puff")
-	var start: Vector3 = game.punisher.vehicle.position
-	assert_gt(start.z, 120.25, "it comes along the Schulstraße")
-	assert_gt(start.x, game.player.position.x + 5.0, "from the east")
-	assert_true(_run_until(MainScript.State.FLYING, 10.0), "round the corner and into the child")
-	assert_lt(game.punisher.heading().z, -0.3, "it turned into the side street")
+	assert_false(_sees_punisher(), "where the child does not see it")
+	assert_true(_run_until(MainScript.State.FLYING, 10.0), "round the corner, or from behind, into the child")
 	assert_true(_run_until(MainScript.State.LESSON, 15.0))
 	game.confirm()
 	assert_almost_eq(game.player.position.x, 56.4, 0.5, "back at the corner")
@@ -471,7 +499,7 @@ func test_staying_on_the_spielstrasse_while_a_car_comes() -> void:
 	assert_eq(game._cause.kind, "spielstrasse")
 	assert_true(game._cause.entry.id in ["dampfwalze", "schnecke"])
 	assert_null(game.anlieger.car, "the car went up in a puff")
-	assert_lt(game.punisher.vehicle.position.z, game.player.position.z, "it comes the car's way, from the north")
+	assert_false(_sees_punisher(), "where the child does not see it")
 	assert_true(_run_until(MainScript.State.FLYING, 15.0), "and rolls into the child")
 	assert_true(_run_until(MainScript.State.LESSON, 15.0))
 	game.confirm()

@@ -13,9 +13,10 @@ turn into your street: wait until it is round the corner. In the Spielstraße yo
 street, but when a car comes you go to the edge and let it pass. At the Radweg in the park
 you look too: bikes are quiet and fast. The big Hauptstraße you
 never cross on foot: there is a footbridge. Step onto the road without looking and something absurd
-appears in a puff just a few metres away on the side you did not check (a garbage truck, the fire
-brigade, an elephant ...) and knocks you over, unless you jump back in time. The camera pulls out of your eyes into a view from above, an
-arrow marks the side you missed, and a banner says what went wrong.
+comes from where you are not looking, just a few metres away and never in your view (a garbage
+truck, the fire brigade, an elephant ...), and knocks you over, unless you jump back in time. The
+camera pulls out of your eyes into a view from above, an arrow marks the side you missed, and a
+banner says what went wrong.
 
 ## Play
 

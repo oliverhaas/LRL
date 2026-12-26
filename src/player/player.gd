@@ -59,7 +59,33 @@ func look_dir() -> Vector3:
 	return Vector3(-sin(yaw), 0, -cos(yaw))
 
 
-## Turns the head toward a moving target (a Node3D) until cleared with null.
+## Could the eyes see any of a box (its corners, see box())? Not when all of it lies beyond one edge
+## of the view. Things hidden behind houses count as seen.
+func sees(corners: PackedVector3Array) -> bool:
+	for plane in camera.get_frustum():
+		var beyond := true
+		for c in corners:
+			if not plane.is_point_over(c):
+				beyond = false
+				break
+		if beyond:
+			return false
+	return true
+
+
+## The corners of a box standing at `base`: `ahead` metres along dir, `behind` metres back,
+## `half_width` to either side and `top` high.
+static func box(base: Vector3, dir: Vector3, ahead: float, behind: float, half_width: float,
+		top: float) -> PackedVector3Array:
+	var left := Vector3(dir.z, 0, -dir.x)
+	var out := PackedVector3Array()
+	for a in [ahead, -behind]:
+		for s in [half_width, -half_width]:
+			for h in [0.0, top]:
+				out.append(base + dir * a + left * s + Vector3.UP * h)
+	return out
+
+
 ## Turns the head to follow target (looking at this height above it) until called with null. With
 ## controls on, the walker can still walk.
 func force_look_at(target: Variant, height := 1.4) -> void:

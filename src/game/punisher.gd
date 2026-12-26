@@ -1,9 +1,9 @@
 class_name Punisher
 extends Node3D
-## Step onto the road without looking and something ridiculous appears out of thin air, close by on
-## the side you didn't check, in a puff of smoke and with a honk, and comes down its lane. It does not
-## chase you: walk on into its lane and it gets you, then stops dead and stays, so the wide shot shows
-## what it was; get out of its way in time and it goes past and vanishes. Set foot on the Hauptstraße
+## Step onto the road without looking and something ridiculous appears out of thin air, close by
+## where you are not looking (eyes: never in their view), with a honk, and comes down its lane. It
+## does not chase you: walk on into its lane and it gets you, then stops dead and stays, so the wide
+## shot shows what it was; get out of its way in time and it goes past and vanishes. Set foot on the Hauptstraße
 ## and a whole herd or convoy comes, across all four lanes; on the Radweg a whole bike race; in the
 ## Spielstraße something slow but huge. Given a route, it takes it (round a corner, or along the
 ## Spielstraße, where a car was about to go) and then drives straight on.
@@ -20,6 +20,9 @@ const STOP_DIST := 0.5  ## how far it slides after the hit
 const HIT_GAP := 0.2  ## its body gets the player this much before it touches them, so it stops short of the eyes
 const GONE_SEC := 1.0  ## after going past it vanishes this much later
 const GIVE_UP_SEC := 5.0  ## a player it never reaches counts as missed after this long
+const HIDE_MIN := 3.0  ## out of sight it can appear this close (to its nose)
+const HIDE_FAR := 30.0  ## or this far
+const MARGIN := 0.4  ## out of sight by this much at least
 const CARS := "res://assets/kenney/cars/"
 const ELEPHANT := "res://assets/models/elephant.glb"
 const CATALOG := [
@@ -65,6 +68,8 @@ const SPIELSTRASSE := [
 var rng := RandomNumberGenerator.new()
 ## The Node3D it chases (the player).
 var target: Node3D
+## Whose view it never appears in (null: anywhere).
+var eyes: Player
 var vehicle: Node3D
 var entry: Dictionary = {}
 
@@ -83,6 +88,7 @@ var _gone := 0.0  ## counts down to vanishing once it went past
 var _last_id := ""
 var _bounce := 0.0
 var _route: Array[Vector3] = []  ## points still to drive through before it drives straight on
+var _sizes := {}  ## entry id -> size()
 
 
 func _ready() -> void:
@@ -110,6 +116,63 @@ func pick(from: Array = CATALOG) -> Dictionary:
 ## How far from the player it appears (to its nose): about ARRIVE_SEC away at its speed.
 static func near(e: Dictionary) -> float:
 	return clampf(e.speed * ARRIVE_SEC, NEAR_MIN, NEAR_MAX)
+
+
+## The distances (to its nose) to try for appearing out of sight, best first: near(e), then nearer
+## down to HIDE_MIN, then farther up to HIDE_FAR.
+static func dists(e: Dictionary) -> Array[float]:
+	var out: Array[float] = []
+	var d := near(e)
+	while d >= HIDE_MIN:
+		out.append(d)
+		d -= 1.0
+	d = near(e) + 2.0
+	while d <= HIDE_FAR:
+		out.append(d)
+		d += 2.0
+	return out
+
+
+## How far e's model reaches from its middle (centred across, as spawn() puts it): "front", "back",
+## "half" (to either side) and "top".
+func size(e: Dictionary) -> Dictionary:
+	if not _sizes.has(e.id):
+		var holder := Node3D.new()
+		add_child(holder)
+		holder.add_child(_model(e, e.model))
+		var box := holder.global_transform.affine_inverse() * Town.mesh_aabb(holder)
+		holder.free()
+		_sizes[e.id] = {"front": box.end.z, "back": -box.position.z, "half": box.size.x * 0.5, "top": box.end.y}
+	return _sizes[e.id]
+
+
+## Would the eyes see e with its middle at `base`, driving dir (or backwards, its back first)?
+func seen(e: Dictionary, base: Vector3, dir: Vector3, backwards := false) -> bool:
+	if eyes == null:
+		return false
+	var s := size(e)
+	var ahead: float = s.back if backwards else s.front
+	var behind: float = s.front if backwards else s.back
+	return eyes.sees(Player.box(base, dir, ahead + MARGIN, behind + MARGIN, s.half + MARGIN, s.top + MARGIN))
+
+
+## Is p on its way: ahead of its back and within its width, with a lane to spare?
+func in_way(p: Vector3) -> bool:
+	if vehicle == null:
+		return false
+	var to := _flat(p - vehicle.position)
+	var side := to.dot(Vector3(_dir.z, 0, -_dir.x))
+	return to.dot(_dir) > -_back - 2.0 and side < _left + 1.5 and side > -_right - 1.5
+
+
+## Does its body (and the crowd's) reach p, with `pad` metres to spare along its way?
+func reaches(p: Vector3, pad: float) -> bool:
+	if vehicle == null:
+		return false
+	var to := _flat(p - vehicle.position)
+	var along := to.dot(_dir)
+	var side := to.dot(Vector3(_dir.z, 0, -_dir.x))
+	return along < _front + pad and along > -_back - pad and side < _left + 1.5 and side > -_right - 1.5
 
 
 ## The offset of the lane by the kerb, on a road, for something coming from side_dir (right-hand
@@ -167,8 +230,8 @@ func spawn(e: Dictionary, at: Vector3, side_dir: Vector3, dist: float, road: Roa
 		vehicle.position -= _dir * _front
 	if road and e.has("count") and _route.is_empty():
 		_crowd(e, road)
+		_hide_crowd()
 	_measure()
-	_puff(vehicle.position)
 	return vehicle
 
 
@@ -228,6 +291,22 @@ func _crowd(e: Dictionary, road: Road) -> void:
 		var m := _model(e, mix[(k + 1) % mix.size()])
 		m.position = Vector3(side + _shift, 0, -back) + m.position
 		vehicle.add_child(m)
+
+
+## Moves each of the crowd that the eyes would see farther back, out of their view.
+func _hide_crowd() -> void:
+	if eyes == null:
+		return
+	for i in range(1, vehicle.get_child_count()):
+		var m := vehicle.get_child(i) as Node3D
+		for k in 60:
+			var box := Town.mesh_aabb(m).grow(MARGIN)
+			var corners := PackedVector3Array()
+			for c in 8:
+				corners.append(box.get_endpoint(c))
+			if not eyes.sees(corners):
+				break
+			m.position.z -= 1.0
 
 
 ## Rows of riders behind the leader, `abreast` side by side across the whole road.
