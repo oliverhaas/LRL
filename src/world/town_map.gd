@@ -17,7 +17,7 @@ const CURB_ZONE := 1.3  ## how far up the sidewalk the walker counts as standing
 const STREET_W := 6.0
 const MAIN_W := 14.0
 const MAIN_Z := -62.0
-const EDGE := 130.0  ## residential streets run out of the map here
+const EDGE := 170.0  ## residential streets run out of the map here, into a street across
 const MAIN_EDGE := 200.0
 const SCHUL_Z := 124.0
 const SCHUL_W := 7.5
@@ -33,6 +33,8 @@ const PLAY_RAMP := 1.0  ## at its ends it ramps down to the street it meets over
 const GREEN := Rect2(-MAIN_EDGE, -55.0, MAIN_EDGE * 2.0, 16.0)  ## grass strip between Lindenstraße and Hauptstraße
 const PLAZA := Rect2(-MAIN_EDGE, -150.0, MAIN_EDGE * 2.0, 81.0)  ## the square north of the Hauptstraße
 const SHOP_FRONT := -90.0  ## z of the shop fronts on the square
+const FOUNTAIN := Vector3(-14.0, -77.5, 2.4)  ## on the square (x, z, radius)
+const COLUMNS: Array[Vector3] = [Vector3(-56.0, -76.0, 0.7), Vector3(50.0, -76.0, 0.7)]  ## advertising columns there
 const PLAYGROUND := Rect2(12.0, -12.0, 36.0, 22.5)
 ## The park behind the south row. The footpath from the Schulstraße runs between two lots at GATE_X,
 ## over the Radweg and on to the pond (x, z, radius).
@@ -537,6 +539,8 @@ func _lay_out_square() -> void:
 		trees.append(Vector3(x, -78.0, 0.5))
 	for t in trees:
 		circles.append(t)
+	circles.append(FOUNTAIN)
+	circles.append_array(COLUMNS)
 
 
 ## Gravel paths, the pond, benches, trees and hedges round the park. People walk along the back of
@@ -601,7 +605,7 @@ func _lay_out_lamps() -> void:
 		if r.is_main() or r.is_bike():
 			continue
 		var side := 1.0 if r.along_x else -1.0
-		var s := r.from + 9.0
+		var s := r.from + (17.0 if r.from == -EDGE else 9.0)
 		while s < r.to - 4.0:
 			var p := r.point(s, side * (r.width * 0.5 + 0.45), SIDEWALK_Y)
 			var free := BOUNDS.grow(10.0).has_point(Vector2(p.x, p.z))

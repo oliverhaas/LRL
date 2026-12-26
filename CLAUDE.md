@@ -14,7 +14,8 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `--traffic=0` empties the streets.
 - The town without the game: `SCENE=res://tools/town_view.tscn tools/screenshot.sh OUT 5 --
   --cam=x,y,z,yawdeg,pitchdeg` (pitch -89.5 for straight down, -90 renders nothing); `--bikes=x,z`
-  puts a town bike and a racing bike there.
+  puts a town bike and a racing bike there. Several views in one run: `--cam="a;b;c"` (OUT_1, OUT_2,
+  ...). `--costs` holds the first view and prints the GPU time of each part of the town.
 - Every game run started by an agent is muted (`--audio-driver Dummy`, `--mute`); the user works on
   this machine.
 - Commit to main, no attribution lines.
@@ -41,6 +42,17 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   treat it as a street to cross. `bubbles.gd` is Emma with her soap bubbles there (`catch(p)` on a
   goal with `"bubbles": n`); she stands in `map.people`, circles that walkers go round.
   `chalk.gd` draws the chalk pictures on it.
+- The look of the town (`src/world/`): `ground.gd` is one mesh for all ground, its shader picks the
+  surface (asphalt, paving, grass, gravel, sand) and draws joints in world space. `facades.gd` puts
+  the Kenney houses through `facade.gdshader` (plaster, roof tiles, glass) by palette cell, and
+  collapses their bush balls; `_planters()` in `town.gd` sets real bushes there. `foliage.gd` makes
+  trees, bushes and hedges from leaf cards, `grass.gd` the blades near the player (`clear(rect)`
+  keeps a place bare). `shapes.gd` builds bevelled boxes, tubes and turned shapes into one mesh;
+  `fences.gd`, `furniture.gd`, `shopfront.gd`, `playground.gd`, `beacon.gd` and `fountain_jets.gd`
+  use it. `countryside.gd` is what lies beyond the town, `sky.gd` the sky, light and clouds.
+  `Signs.street_names` and `Signs.posters` make the name signs and the column's posters.
+- Textures in `assets/textures/` are made by `tools/make_textures.py`, the clouds by
+  `tools/make_sky.gd`. Nothing there is downloaded.
 - `src/player/player.gd`: first-person walker without physics; `map.walk()` keeps it out of lots.
   `force_look_at(node, height)` turns the head to a node (null lets go); walking still works.
 - `src/traffic/`: cars follow point paths; `traffic.gd` plans turns at junctions and reserves them.

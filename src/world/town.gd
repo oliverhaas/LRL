@@ -19,6 +19,7 @@ const SHOPS := ["building-a", "building-b", "building-c", "building-d", "buildin
 	"building-g", "building-h", "building-i", "building-j", "building-k"]
 const PARKED := ["sedan", "hatchback-sports", "suv", "van", "suv-luxury", "sedan-sports"]
 const GARDEN := 4.5  ## front garden depth
+const SHOP_INSET := Shopfront.DEPTH - 0.35  ## a house with a shop built onto its front
 const CORNER := 13.0  ## along a side street, the first metres of a block belong to the corner houses
 const LOT := 15.5  ## house lots along a street
 
@@ -33,8 +34,10 @@ var bubbles: Bubbles
 var _rng := RandomNumberGenerator.new()
 var _cache := {}
 var _batches := {}  ## model path -> Array[Transform3D]
+var _placed := {}  ## mesh -> {"at": Array[Transform3D], "material"}
 var _boxes := {}  ## ground kind -> Array[Transform3D] of unit boxes
-var _mats := {}
+var _plants := Foliage.new()
+var _lawn := Grass.new()
 var _last_house := ""
 
 
@@ -44,7 +47,9 @@ func _init(town_map: TownMap) -> void:
 
 func _ready() -> void:
 	_rng.seed = 20261025
-	_ground()
+	Ground.set_roads(map.roads)
+	add_child(_plants)
+	add_child(_lawn)
 	_streets()
 	for b in map.blocks:
 		match b.kind:
@@ -57,6 +62,7 @@ func _ready() -> void:
 			"park":
 				_park(b)
 	_lamps()
+	_street_details()
 	_crossings()
 	_parked_cars()
 	_mailbox()
@@ -66,7 +72,24 @@ func _ready() -> void:
 	add_child(bridge)
 	playground = preload("res://src/world/playground.gd").new()
 	add_child(playground)
+	_lawn.clear(playground.SAND)
+	_planters()
 	_flush()
+
+
+## Real bushes in the planters of the houses (a shop built onto a house stands over its planters).
+func _planters() -> void:
+	var shops := get_children().filter(func(n: Node) -> bool: return n is Shopfront)
+	for shop: Shopfront in shops:
+		var a: Vector3 = shop.transform * Vector3(-Shopfront.W * 0.5, 0, 0.4)
+		var b: Vector3 = shop.transform * Vector3(Shopfront.W * 0.5, 0, -Shopfront.DEPTH)
+		_lawn.clear(Rect2(Vector2(a.x, a.z), Vector2.ZERO).expand(Vector2(b.x, b.z)))
+	for n in get_children():
+		if n is Node3D and n.scene_file_path.contains("building"):
+			for b in Facades.bushes(n):
+				var foot: Vector3 = b[0]
+				if not shops.any(func(shop: Shopfront) -> bool: return shop.position.distance_to(foot) < Shopfront.W * 0.75):
+					_plants.add("busch", foot, b[1] * 1.15, foot.x * 3.0 + foot.z)
 
 
 ## World-space bounds of all meshes under n (n must be in the tree).
@@ -86,37 +109,20 @@ static func facing_yaw(out: Vector3) -> float:
 	return atan2(-out.x, -out.z)
 
 
-func ground_material(kind: int, road: Road = null) -> ShaderMaterial:
-	var key := "%d_%s" % [kind, road.name if road else ""]
-	if not _mats.has(key):
-		var m := ShaderMaterial.new()
-		m.shader = preload("res://src/world/shaders/ground.gdshader")
-		m.set_shader_parameter("kind", kind)
-		if road and (road.is_main() or road.is_collector()):
-			m.set_shader_parameter("marks", 1 if road.is_main() else 2)
-			m.set_shader_parameter("road_centre", road.centre)
-			m.set_shader_parameter("road_width", road.width)
-			var gaps := PackedVector2Array()
-			for c in TownMap.CROSSINGS:
-				gaps.append(Vector2(c.x, TownMap.CROSSING_HALF + 4.0))
-			for s in TownMap.STREETS_Z:
-				gaps.append(Vector2(s[1], TownMap.STREET_W * 0.5 + 1.0))
-			m.set_shader_parameter("line_gaps", gaps)
-		elif road and road.is_bike():
-			m.set_shader_parameter("road_centre", road.centre)
-		_mats[key] = m
-	return _mats[key]
-
-
 ## A box over a ground rectangle from height y0 to y1.
 func slab(r: Rect2, y0: float, y1: float, kind: int, road: Road = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(r.size.x, y1 - y0, r.size.y)
 	mi.mesh = mesh
-	mi.material_override = ground_material(kind, road)
+	mi.material_override = Ground.material(kind, road)
 	mi.position = Vector3(r.get_center().x, (y0 + y1) * 0.5, r.get_center().y)
 	add_child(mi)
+	if y1 > 0.1:
+		if kind == Ground.GRASS:
+			_lawn.cover(r)
+		else:
+			_lawn.clear(r)
 	return mi
 
 
@@ -125,6 +131,11 @@ func box(kind: int, centre: Vector3, size: Vector3, yaw := 0.0) -> void:
 	if not _boxes.has(kind):
 		_boxes[kind] = []
 	_boxes[kind].append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), centre))
+	if centre.y - size.y * 0.5 < Y + 0.1:
+		var half := Vector2(size.x, size.z) * 0.5
+		if absf(sin(yaw)) > 0.7:
+			half = Vector2(half.y, half.x)
+		_lawn.clear(Rect2(Vector2(centre.x, centre.z) - half, half * 2.0))
 
 
 ## A copy of a model, drawn with its siblings in one MultiMesh per mesh part. stretch scales it
@@ -133,6 +144,13 @@ func batch(path: String, pos: Vector3, scale_by: float, yaw := 0.0, stretch := V
 	if not _batches.has(path):
 		_batches[path] = []
 	_batches[path].append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(stretch * scale_by), pos))
+
+
+## A copy of a mesh, drawn with its siblings in one MultiMesh.
+func place(mesh: Mesh, at: Transform3D, material: Material = null) -> void:
+	if not _placed.has(mesh):
+		_placed[mesh] = {"at": [], "material": material}
+	_placed[mesh].at.append(at)
 
 
 func piece(path: String, pos: Vector3, scale_by: float, yaw := 0.0) -> Node3D:
@@ -158,7 +176,7 @@ func _flush() -> void:
 			mm.set_instance_transform(i, list[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = ground_material(kind)
+		mmi.material_override = Ground.material(kind)
 		add_child(mmi)
 	for path in _batches:
 		var list: Array = _batches[path]
@@ -180,15 +198,26 @@ func _flush() -> void:
 			mmi.multimesh = mm
 			add_child(mmi)
 		scene.free()
+	for mesh: Mesh in _placed:
+		var list: Array = _placed[mesh].at
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _placed[mesh].material
+		add_child(mmi)
 	_boxes.clear()
 	_batches.clear()
+	_placed.clear()
+	_plants.flush()
+	_lawn.flush()
 
 
 # --- ground and streets -------------------------------------------------------------------------
-
-func _ground() -> void:
-	slab(Rect2(-400, -400, 800, 800), -0.3, -0.02, 2)
-
 
 func _streets() -> void:
 	var edge := map.collector.centre - map.collector.width * 0.5
@@ -202,6 +231,8 @@ func _streets() -> void:
 			continue
 		if not r.along_x and rect.end.y > edge:
 			rect.size.y = edge - rect.position.y  # stop at the Schulstraße, so its markings show
+		if r.is_main() or r.is_collector():
+			rect = rect.grow_side(SIDE_LEFT, 380.0).grow_side(SIDE_RIGHT, 380.0)  # on into the country
 		slab(rect, -0.15, RY, 0, r)
 
 
@@ -254,7 +285,7 @@ func _play_street(r: Road) -> void:
 		var length := sqrt(ramp * ramp + rise * rise)
 		mesh.size = Vector3(r.width, 0.1, length)
 		ramp_box.mesh = mesh
-		ramp_box.material_override = ground_material(13)
+		ramp_box.material_override = Ground.material(13)
 		ramp_box.position = r.point(end + d * ramp * 0.5, 0.0, (RY + Y) * 0.5 - 0.05)
 		ramp_box.rotation.x = -d * atan2(rise, ramp)
 		add_child(ramp_box)
@@ -262,7 +293,7 @@ func _play_street(r: Road) -> void:
 		box(3, r.point((r.from + r.to) * 0.5, side * (r.width * 0.5 - 0.15), Y + 0.003),
 			Vector3(0.3, 0.01, inner.size.y))
 	for t in map.tubs:
-		batch(SUBURB + "planter.glb", t, 4.0, PI / 2)
+		_tub(t, 1.0)
 	for c in [{"tex": Chalk.hopscotch(), "s": 4.0, "off": -1.2, "size": Vector2(1.3, 3.2), "yaw": 0.0},
 			{"tex": Chalk.sun(), "s": -12.0, "off": 1.1, "size": Vector2(1.3, 1.3), "yaw": 0.6},
 			{"tex": Chalk.flower(), "s": -21.0, "off": -1.4, "size": Vector2(1.1, 1.1), "yaw": PI + 0.3},
@@ -312,7 +343,9 @@ func _kerb(e: Dictionary, s0: float, s1: float) -> void:
 	var c: float = e.kerb - (e.out as Vector3).dot(Vector3(0, 0, 1) if e.along_x else Vector3(1, 0, 0)) * 0.13
 	var mid := _edge_point(e, (s0 + s1) * 0.5, c, (RY - 0.05 + Y + 0.006) * 0.5)
 	var size := Vector3(s1 - s0, Y + 0.056 - RY, 0.26) if e.along_x else Vector3(0.26, Y + 0.056 - RY, s1 - s0)
-	box(3, mid, size)
+	place(Furniture.mesh("kerb"), Transform3D(Basis(Vector3.UP, facing_yaw(e.out)) * Basis.from_scale(Vector3(s1 - s0, 1, 1)),
+		Vector3(mid.x, Y + 0.006, mid.z)), Ground.material(Ground.KERB))
+	_lawn.clear(Rect2(Vector2(mid.x - size.x * 0.5, mid.z - size.z * 0.5), Vector2(size.x, size.z)))
 
 
 # --- houses -------------------------------------------------------------------------------------
@@ -366,15 +399,20 @@ func _frontage(e: Dictionary, playground_block: bool) -> void:
 		if l[2] and spot == "" and _beside_school(e, sc):
 			# the schoolyard: a few trees behind the fence
 			for k in 3:
-				batch(SUBURB + "tree-small.glb", _edge_point(e, s0 + (s1 - s0) * (k + 0.5) / 3.0, e.line) - \
-					(e.out as Vector3) * (6.0 + 4.0 * (k % 2)), 9.0, k * 1.7)
+				_plants.add("ahorn", _edge_point(e, s0 + (s1 - s0) * (k + 0.5) / 3.0, e.line) - \
+					(e.out as Vector3) * (6.0 + 4.0 * (k % 2)), 7.5, k * 1.7)
 		elif l[2] and spot == "":
 			var house := _house(e, sc, s1 - s0)
 			if house and _rng.randf() < 0.35 and may_park:
 				drive = _driveway(e, house, s0, s1)
 				if drive != 0.0:
 					gaps.append([drive - 1.5, drive + 1.5])
-			_front_garden(e, s0, s1, house)
+			var entry := _entry(e, house)
+			if entry != INF:
+				gaps.append([entry - 0.6, entry + 0.6])
+			_front_garden(e, s0, s1, house, entry, drive)
+			_fence(e, s0, s1, gaps, spot, entry)
+			continue
 		elif spot == "zuhause":
 			_home(e, sc)
 		elif spot == "baeckerei":
@@ -476,12 +514,57 @@ func _driveway(e: Dictionary, house: Node3D, s0: float, s1: float) -> float:
 	return s
 
 
-func _front_garden(e: Dictionary, s0: float, s1: float, house: Node3D) -> void:
-	if _rng.randf() < 0.55:
-		var s := lerpf(s0 + 1.5, s1 - 1.5, _rng.randf())
-		var p := _edge_point(e, s, e.line) - (e.out as Vector3) * _rng.randf_range(1.5, 3.0)
-		if house == null or not _near(house, p, 1.0):
-			batch(SUBURB + "tree-small.glb", p, _rng.randf_range(6.0, 8.0), _rng.randf() * TAU)
+## Where the front door of a house is along the edge, with a path from there to the sidewalk; INF
+## when it has none toward the street.
+func _entry(e: Dictionary, house: Node3D) -> float:
+	if house == null:
+		return INF
+	var at := Facades.door(house)
+	if at == Vector3.INF:
+		return INF
+	var s := at.x if e.along_x else at.z
+	var deep := absf((at.z if e.along_x else at.x) - e.line)
+	if deep < 1.0 or deep > 9.0:
+		return INF
+	var out: Vector3 = e.out
+	box(1, _edge_point(e, s, e.line, Y + 0.02) - out * (deep * 0.5 + 0.1), Vector3(1.0, 0.03, deep + 0.2), facing_yaw(out))
+	return s
+
+
+## A small tree on the front lawn, shrubs and flowers along the wall of the house, bins by the wall.
+func _front_garden(e: Dictionary, s0: float, s1: float, house: Node3D, entry := INF, drive := 0.0) -> void:
+	var inward := -(e.out as Vector3)
+	if _rng.randf() < 0.6:
+		var s := lerpf(s0 + 1.8, s1 - 1.8, _rng.randf())
+		var p := _edge_point(e, s, e.line) + inward * _rng.randf_range(2.0, 2.8)
+		if (house == null or not _near(house, p, 0.6)) and absf(s - entry) > 1.6 and (drive == 0.0 or absf(s - drive) > 2.8):
+			var kind: String = ["kugel", "apfel", "kugel"][_rng.randi() % 3]
+			_plants.add(kind, p, _rng.randf_range(3.6, 4.6), _rng.randf() * TAU)
+	if house == null:
+		return
+	var box := mesh_aabb(house)
+	var h0 := box.position.x if e.along_x else box.position.z
+	var h1 := box.end.x if e.along_x else box.end.z
+	var turn := Basis(Vector3.UP, facing_yaw(e.out))
+	var s := h0 + 0.5
+	if _rng.randf() < 0.6:
+		# the bins stand at one end of the wall
+		var bins := ["bin_black", "bin_blue", "bin_brown", "bin_yellow"]
+		var n := 2 + _rng.randi() % 3
+		if absf(h0 + 0.4 + n * 0.35 - entry) > 1.4 + n * 0.35:
+			for i in n:
+				place(Furniture.mesh(bins[i]), Transform3D(turn * Basis(Vector3.UP, _rng.randf_range(-0.12, 0.12)),
+					_edge_point(e, h0 + 0.4 + i * 0.7, e.line) + inward * (GARDEN - 0.5)))
+			s += n * 0.7 + 0.3
+	var shrub: String = ["busch", "hortensie", "hortensie", "busch"][_rng.randi() % 4]
+	while s < h1 - 0.4:
+		if absf(s - entry) > 1.1 and (drive == 0.0 or absf(s - drive) > 1.9):
+			var p := _edge_point(e, s, e.line) + inward * (GARDEN - 0.55)
+			if _rng.randf() < 0.75:
+				_plants.add(shrub, p, _rng.randf_range(0.8, 1.3), _rng.randf() * TAU)
+			if _rng.randf() < 0.6:
+				_plants.add("blumen", p - inward * 0.75, _rng.randf_range(0.4, 0.55), _rng.randf() * TAU)
+		s += _rng.randf_range(0.9, 1.4)
 
 
 func _near(n: Node3D, p: Vector3, margin: float) -> bool:
@@ -493,20 +576,56 @@ func _backyard_trees(lot: Rect2) -> void:
 	var inner := lot.grow(-15.0)
 	if inner.size.x <= 0 or inner.size.y <= 0:
 		return
+	for i in int(inner.size.x / 26.0):
+		var p := Vector3(inner.position.x + 26.0 * (i + _rng.randf()), Y, _rng.randf_range(inner.position.y, inner.end.y))
+		place(Furniture.mesh("trampoline"), Transform3D(Basis.IDENTITY, p))
 	var count := int(inner.get_area() / 120.0) + 1
 	for i in count:
 		var p := Vector3(_rng.randf_range(inner.position.x, inner.end.x), Y, _rng.randf_range(inner.position.y, inner.end.y))
-		var big := _rng.randf() < 0.6
-		batch(SUBURB + ("tree-large.glb" if big else "tree-small.glb"), p, _rng.randf_range(8.0, 11.0), _rng.randf() * TAU)
+		var kind: String = ["linde", "ahorn", "birke", "apfel", "apfel", "kastanie", "fichte"][_rng.randi() % 7]
+		var tall: float = Foliage.KINDS[kind].h
+		_plants.add(kind, p, tall * _rng.randf_range(0.85, 1.15), _rng.randf() * TAU)
 
 
-## Hedge, picket fence or low wall along the lot line, with gaps.
-func _fence(e: Dictionary, s0: float, s1: float, gaps: Array, spot: String) -> void:
+## A trimmed hedge: a box of leaves with a leafy skin.
+func hedge(foot: Vector3, size: Vector3, yaw := 0.0) -> void:
+	box(Ground.HEDGE, foot + Vector3(0, size.y * 0.5 - 0.03, 0), size - Vector3(0.06, 0.06, 0.1), yaw)
+	var n := maxi(1, roundi(size.x))
+	var turn := Basis(Vector3.UP, yaw)
+	for i in n:
+		var at := foot + turn * Vector3(size.x * ((i + 0.5) / n - 0.5), 0, 0)
+		_plants.add_stretched("hecke", Transform3D(turn * Basis.from_scale(Vector3(size.x / n, size.y, size.z)), at))
+
+
+## A round tub of flowers, `size` metres across.
+func _tub(pos: Vector3, size: float) -> void:
+	place(Furniture.mesh("tub"), Transform3D(Basis.from_scale(Vector3.ONE * size), pos))
+	_plants.add("blumen", pos + Vector3(0, 0.42 * size, 0), 0.55 * size, pos.x)
+
+
+## Hedge, fence or low wall along the lot line, with gaps.
+func _fence(e: Dictionary, s0: float, s1: float, gaps: Array, spot: String, entry := INF) -> void:
 	var style := _rng.randi() % 3
+	var fence: String = ["jaeger", "latten", "jaeger", "latten_weiss", "eisen"][_rng.randi() % 5]
 	if spot == "zuhause" or spot == "oma":
 		style = 1
+		fence = "latten_weiss" if spot == "zuhause" else "jaeger"
 	elif spot in ["baeckerei", "eisdiele", "kiosk"]:
 		return  # the shop front stands right at the sidewalk
+	if entry != INF:
+		var kind := fence if style == 1 else ("latten_weiss" if style == 0 else "mauer")
+		var turn := Basis(Vector3.UP, facing_yaw(e.out))
+		var at := _edge_point(e, entry, e.line) - (e.out as Vector3) * 0.2
+		place(Furniture.mesh("gate_" + kind), Transform3D(turn, at))
+		place(Furniture.mesh("letterbox"), Transform3D(turn, at + turn * Vector3(-0.95, 0, 0.12 if style == 1 else -0.06)))
+		if style != 1:
+			gaps.append([entry - 1.15, entry + 0.8] if e.out.dot(Vector3(-1, 0, 1)) > 0.0 else [entry - 0.8, entry + 1.15])
+	for shop in ["baeckerei", "eisdiele", "kiosk"]:
+		var door: Vector3 = map.spots[shop].door
+		var off: float = (door.z - e.line) if e.along_x else (door.x - e.line)
+		var along: float = door.x if e.along_x else door.z
+		if absf(off) < TownMap.SIDEWALK and along > s0 - 4.0 and along < s1 + 4.0:
+			gaps.append([along - Shopfront.W * 0.5 - 1.0, along + Shopfront.W * 0.5 + 1.0])
 	var pieces := [[s0, s1]]
 	for g in gaps:
 		var next := []
@@ -530,17 +649,21 @@ func _fence(e: Dictionary, s0: float, s1: float, gaps: Array, spot: String) -> v
 		match style:
 			0:
 				var mid := _edge_point(e, (a + b) * 0.5, e.line, Y + 0.6) + inward * 0.4
-				box(5, mid, Vector3(len, 1.2, 0.75), yaw)
+				hedge(mid - Vector3(0, 0.6, 0), Vector3(len, 1.15, 0.7), yaw)
 			1:
-				var n := maxi(1, int(round(len / 1.92)))
+				var n := maxi(1, roundi(len / Fences.length(fence)))
 				var step := len / n
+				var turn := Basis(Vector3.UP, facing_yaw(e.out))
 				for i in n:
 					var pos := _edge_point(e, a + step * (i + 0.5), e.line) + inward * 0.15
-					batch(SUBURB + "fence.glb", pos, 4.0, yaw, Vector3(step / 0.48 / 4.0, 1.0, 1.0))
+					place(Fences.mesh(fence), Transform3D(turn * Basis.from_scale(Vector3(step / Fences.length(fence), 1, 1)), pos))
+				for end in [a, b]:
+					place(Fences.mesh(fence + "_post"), Transform3D(turn, _edge_point(e, end, e.line) + inward * 0.15))
 			2:
 				var mid := _edge_point(e, (a + b) * 0.5, e.line, Y + 0.3) + inward * 0.2
-				box(7, mid, Vector3(len, 0.6, 0.32), yaw)
-				box(5, mid + inward * 0.6 + Vector3(0, 0.25, 0), Vector3(len, 1.1, 0.7), yaw)
+				box(7, mid, Vector3(len, 0.6, 0.26), yaw)
+				box(3, mid + Vector3(0, 0.33, 0), Vector3(len + 0.04, 0.07, 0.36), yaw)
+				hedge(mid + inward * 0.62 - Vector3(0, 0.3, 0), Vector3(len, 1.05, 0.7), yaw)
 
 
 # --- special places -----------------------------------------------------------------------------
@@ -564,13 +687,14 @@ func _home(e: Dictionary, sc: float) -> void:
 
 
 func _bakery(e: Dictionary, sc: float) -> void:
-	var n := _house(e, sc, 16.0, CITY + "building-c.glb", 0.15, 8.0)
+	var n := _house(e, sc, 16.0, CITY + "building-c.glb", SHOP_INSET, 8.0)
 	if n:
 		Facades.paint_with(n, Color(0.97, 0.9, 0.74), Color(0.5, 0.3, 0.2), true)
 	var shop := Shopfront.new()
 	shop.title = "BÄCKEREI KRÜMEL"
-	shop.stripe = Color(0.85, 0.55, 0.2)
-	shop.roll = true
+	shop.stripe = Color(0.80, 0.42, 0.08)
+	shop.goods = "bread"
+	shop.wall = Color(0.97, 0.9, 0.74)
 	add_child(shop)
 	var door: Vector3 = map.spots.baeckerei.door
 	shop.position = door - (e.out as Vector3) * 0.6
@@ -578,12 +702,13 @@ func _bakery(e: Dictionary, sc: float) -> void:
 
 
 func _kiosk(e: Dictionary, sc: float) -> void:
-	var n := _house(e, sc, LOT, CITY + "building-a.glb", 0.15, 8.0)
+	var n := _house(e, sc, LOT, CITY + "building-a.glb", SHOP_INSET, 8.0)
 	if n:
 		Facades.paint_with(n, Color(0.8, 0.92, 0.72), Color(0.15, 0.55, 0.5), true)
 	var shop := Shopfront.new()
 	shop.title = "KIOSK"
-	shop.stripe = Color(0.15, 0.6, 0.55)
+	shop.stripe = Color(0.05, 0.42, 0.38)
+	shop.wall = Color(0.84, 0.92, 0.78)
 	add_child(shop)
 	var door: Vector3 = map.spots.kiosk.door
 	shop.position = door - (e.out as Vector3) * 0.6
@@ -591,13 +716,14 @@ func _kiosk(e: Dictionary, sc: float) -> void:
 
 
 func _ice_cream(e: Dictionary, sc: float) -> void:
-	var n := _house(e, sc, 16.0, CITY + "building-d.glb", 0.15, 8.0)
+	var n := _house(e, sc + (map.spots.eisdiele.door.x - sc) * 0.55, 16.0, CITY + "building-d.glb", SHOP_INSET, 8.0)
 	if n:
 		Facades.paint_with(n, Color(0.75, 0.9, 0.95), Color(0.85, 0.35, 0.55), true)
 	var shop := Shopfront.new()
 	shop.title = "EISCAFÉ VENEZIA"
-	shop.stripe = Color(0.9, 0.35, 0.55)
-	shop.cone = true
+	shop.stripe = Color(0.82, 0.18, 0.36)
+	shop.goods = "ice"
+	shop.wall = Color(0.80, 0.90, 0.93)
 	add_child(shop)
 	var door: Vector3 = map.spots.eisdiele.door
 	shop.position = door - (e.out as Vector3) * 0.6
@@ -606,20 +732,9 @@ func _ice_cream(e: Dictionary, sc: float) -> void:
 	var along: Vector3 = (e.out as Vector3).cross(Vector3.UP)
 	for side in [-1.0, 1.0]:
 		var t: Vector3 = door - (e.out as Vector3) * 0.2 + along * side * 4.2
-		box(7, t + Vector3(0, 0.75, 0), Vector3(0.8, 0.06, 0.8))
-		box(7, t + Vector3(0, 0.37, 0), Vector3(0.08, 0.75, 0.08))
-		box(7, t + Vector3(0, 1.3, 0), Vector3(0.05, 1.2, 0.05))
-		var parasol := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.02
-		cone.bottom_radius = 1.1
-		cone.height = 0.45
-		parasol.mesh = cone
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.98, 0.95, 0.85) if side < 0 else Color(0.95, 0.45, 0.6)
-		parasol.material_override = mat
-		parasol.position = t + Vector3(0, 2.0, 0)
-		add_child(parasol)
+		var turn := Basis(Vector3.UP, facing_yaw(e.out))
+		place(Furniture.mesh("cafe_table"), Transform3D(turn, t))
+		place(Furniture.mesh("parasol_white" if side < 0 else "parasol_pink"), Transform3D(turn, t))
 
 
 func _oma(e: Dictionary, sc: float) -> void:
@@ -641,7 +756,8 @@ func _oma(e: Dictionary, sc: float) -> void:
 	for k in 6:
 		var f := gate + (e.out as Vector3).cross(Vector3.UP) * (k - 2.5) * 1.6 + inward * 0.9
 		if absf(k - 2.5) > 1.0:
-			batch(SUBURB + "planter.glb", f, 3.0, 0.0)
+			_plants.add("hortensie", f, 1.1, k * 1.3)
+			_plants.add("blumen", f + inward * 0.9, 0.5, k * 2.0)
 
 
 ## Paul's house beside his driveway (the car on it is the Ausparker's), balloons at the gate for his
@@ -816,9 +932,21 @@ func _green_strip(b: Dictionary) -> void:
 	_kerb({"along_x": true, "kerb": r.end.y, "out": Vector3(0, 0, 1)}, r.position.x, r.end.x)
 	_kerb({"along_x": true, "kerb": r.position.y, "out": Vector3(0, 0, -1)}, r.position.x, r.end.x)
 	for h in map.hedges:
-		box(5, Vector3(h.get_center().x, Y + 0.6, h.get_center().y), Vector3(h.size.x, 1.2, h.size.y))
+		var along := h.size.x > h.size.y
+		hedge(Vector3(h.get_center().x, Y, h.get_center().y), Vector3(maxf(h.size.x, h.size.y), 1.2, minf(h.size.x, h.size.y)),
+			0.0 if along else PI / 2)
 	for t in map.trees:
-		batch(SUBURB + "tree-large.glb", Vector3(t.x, Y, t.y), _rng.randf_range(9.0, 11.0), _rng.randf() * TAU)
+		# limes along the Lindenstraße, chestnuts on the square, a mixture in the park
+		var kind := "linde"
+		if t.y < TownMap.PLAZA.end.y:
+			kind = "kastanie"
+		elif t.y > TownMap.PARK.position.y:
+			kind = ["linde", "kastanie", "birke", "ahorn", "birke", "linde"][_rng.randi() % 6]
+		var tall: float = Foliage.KINDS[kind].h * _rng.randf_range(0.88, 1.12)
+		if t.y < TownMap.PLAZA.end.y:
+			tall = 7.5
+			_tree_grate(Vector3(t.x, Y, t.y))
+		_plants.add(kind, Vector3(t.x, Y, t.y), tall, _rng.randf() * TAU)
 	_railings()
 
 
@@ -869,27 +997,61 @@ func _square(b: Dictionary) -> void:
 			s.position = Vector3(x + aabb.size.x * 0.5, Y + 4.6, TownMap.SHOP_FRONT + 0.3)
 		i += 1
 		x += aabb.size.x + 0.3
-	# taller town behind
-	x = -160.0
-	while x < 160.0:
-		var t := piece(CITY + "building-skyscraper-%s.glb" % ["a", "b", "c", "e"][_rng.randi() % 4], Vector3.ZERO, 9.0, PI)
-		var aabb := mesh_aabb(t)
-		t.position = Vector3(x - aabb.position.x, Y, TownMap.SHOP_FRONT - 16.0 - aabb.end.z)
-		Facades.paint(t, int(x * 7.0) + 11, true)
-		x += aabb.size.x + _rng.randf_range(3.0, 8.0)
 	# benches and planters on the square
 	for bx in [-50.0, -30.0, 32.0, 52.0, 74.0]:
-		box(7, Vector3(bx, Y + 0.45, -80.0), Vector3(2.0, 0.12, 0.6))
-		box(7, Vector3(bx - 0.8, Y + 0.22, -80.0), Vector3(0.15, 0.45, 0.5))
-		box(7, Vector3(bx + 0.8, Y + 0.22, -80.0), Vector3(0.15, 0.45, 0.5))
-	for t in [Vector2(-70, -78), Vector2(-44, -78), Vector2(-24, -78), Vector2(40, -78), Vector2(62, -78), Vector2(84, -78)]:
-		batch(SUBURB + "tree-large.glb", Vector3(t.x, Y, t.y), 10.0, _rng.randf() * TAU)
+		_bench(Vector3(bx, Y, -80.0), 0.0)
+	_fountain(Vector3(TownMap.FOUNTAIN.x, Y, TownMap.FOUNTAIN.y))
+	for c in TownMap.COLUMNS:
+		place(Furniture.mesh("litfass"), Transform3D(Basis.IDENTITY, Vector3(c.x, Y, c.y)))
+		add_child(Signs.posters(Vector3(c.x, Y, c.y), 0.585, int(c.x)))
+
+
+## The market fountain: a basin of water with four jets falling from the bowl.
+func _fountain(at: Vector3) -> void:
+	place(Furniture.mesh("fountain"), Transform3D(Basis(Vector3.UP, PI / 8), at))
+	_water(at + Vector3(0, 0.48, 0), 1.9)
+	_water(at + Vector3(0, 1.73, 0), 0.88)
+	add_child(FountainJets.new(at))
+
+
+## An iron grate in the paving round a tree.
+func _tree_grate(at: Vector3) -> void:
+	place(Furniture.mesh("grate"), Transform3D(Basis.IDENTITY, at))
 
 
 func _lamps() -> void:
 	for l in map.lamps:
 		var facing: Vector3 = l.facing
-		batch(ROADS + "light-curved.glb", l.pos, 6.0, atan2(facing.x, facing.z) + PI)
+		var tall: bool = absf(l.pos.z - map.collector.centre) < 8.0
+		place(Furniture.mesh("mast" if tall else "lamp"), Transform3D(Basis(Vector3.UP, facing_yaw(-facing)), l.pos))
+
+
+## Covers and drains in the carriageways, street names on the corners.
+func _street_details() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for r in map.roads:
+		if r.is_bike() or r.is_play():
+			continue
+		var s := r.from + 12.0
+		while s < r.to - 4.0:
+			var p := r.point(s, rng.randf_range(-1.0, 1.0), RY + 0.001)
+			if not map.crossings(r).any(func(c): return absf(c.s - s) < 5.0) and map.crossing_at(p).is_empty():
+				place(Furniture.mesh("manhole"), Transform3D(Basis(Vector3.UP, rng.randf() * 0.5), p))
+				for side in [-1.0, 1.0]:
+					place(Furniture.mesh("drain"), Transform3D(Basis(Vector3.UP, 0.0 if r.along_x else PI / 2),
+						r.point(s + 7.0, side * (r.width * 0.5 - 0.17), RY + 0.001)))
+			s += rng.randf_range(24.0, 34.0)
+	for j in map.junctions:
+		var xr: Road = j.x_road
+		var zr: Road = j.z_road
+		# on two opposite corners, just inside the garden
+		for c: Vector2 in [Vector2(1, 1), Vector2(-1, -1)]:
+			var at: Vector3 = j.pos + Vector3(c.x * (zr.width * 0.5 + TownMap.SIDEWALK + 0.25), 0, c.y * (xr.width * 0.5 + TownMap.SIDEWALK + 0.25))
+			at.y = Y
+			if map.road_at(at) != null or absf(at.x) > TownMap.EDGE - 2.0 or at.z < TownMap.GREEN.end.y:
+				continue
+			add_child(Signs.street_names(xr.name, zr.name, at))
 
 
 ## Construction fences across the sidewalks where the walkable area ends.
@@ -908,14 +1070,31 @@ func _barriers() -> void:
 			batch(ROADS + "construction-fence.glb", Vector3(x, Y, z), 6.0, PI / 2)
 
 
+## The ends of the residential streets: a street across with houses on its far side, so no view down
+## a street ends in nothing. Beyond them the countryside begins.
 func _far_away() -> void:
-	# trees along the map edges, so the streets don't end in nothing
-	for i in 40:
-		var a := TAU * i / 40.0
-		var p := Vector3(cos(a) * 175.0, 0.0, sin(a) * 175.0)
-		if TownMap.PARK.grow(10.0).has_point(Vector2(p.x, p.z)):
-			continue  # the park has its own trees
-		batch(SUBURB + "tree-large.glb", p, 14.0, a)
+	var north: float = TownMap.STREETS_X[0][1] - TownMap.STREET_W * 0.5
+	var south: float = TownMap.SCHUL_Z - TownMap.SCHUL_W * 0.5
+	for d in [-1.0, 1.0]:
+		var near: float = d * TownMap.EDGE
+		var far: float = d * (TownMap.EDGE + TownMap.STREET_W)
+		slab(Rect2(minf(near, far), north, TownMap.STREET_W, south - north), -0.15, RY, 0, map.roads[1])
+		var block := Rect2(minf(far, far + d * 24.0), north, 24.0, south - north)
+		slab(block, RY - 0.1, Y, 1)
+		slab(block.grow(-TownMap.SIDEWALK), Y, Y + 0.012, 2)
+		var e := {"along_x": false, "kerb": far, "line": far + d * TownMap.SIDEWALK, "out": Vector3(-d, 0, 0),
+			"s0": block.position.y + TownMap.SIDEWALK, "s1": block.end.y - TownMap.SIDEWALK}
+		_kerb(e, block.position.y, block.end.y)
+		var n := int((e.s1 - e.s0) / LOT)
+		var w: float = (e.s1 - e.s0) / n
+		for i in n:
+			var s0: float = e.s0 + w * i
+			var house := _house(e, s0 + w * 0.5, w)
+			_front_garden(e, s0, s0 + w, house, _entry(e, house))
+			_fence(e, s0, s0 + w, [], "")
+			var kind: String = Foliage.TREES[_rng.randi() % 4]
+			_plants.add(kind, _edge_point(e, s0 + w * _rng.randf(), e.line + d * 17.0), 0.0, _rng.randf() * TAU)
+	add_child(Countryside.new(_plants))
 
 
 # --- the park -----------------------------------------------------------------------------------
@@ -930,7 +1109,7 @@ func _park(b: Dictionary) -> void:
 	var pond := Vector3(TownMap.POND.x, Y, TownMap.POND.y)
 	var radius: float = TownMap.POND.z
 	_disc(pond, radius + TownMap.RING, Y + 0.018, 10)
-	_disc(pond, radius + 0.1, Y + 0.03, 11)
+	_water(Vector3(pond.x, Y + 0.03, pond.z), radius + 0.1)
 	var n := 56
 	for k in n:
 		var a := TAU * k / n
@@ -944,14 +1123,33 @@ func _park(b: Dictionary) -> void:
 	for z in [156.0, 160.0, 171.0, 175.0]:
 		for side in [-1.0, 1.0]:
 			var w := TownMap.GATE_HALF if z < TownMap.RADWEG_Z else TownMap.PATH_W * 0.5
-			batch(SUBURB + "planter.glb", Vector3(TownMap.GATE_X + side * (w + 0.6), Y, z), 3.0, 0.0)
+			_plants.add("hortensie", Vector3(TownMap.GATE_X + side * (w + 0.7), Y, z), 1.0, z)
 	# a wood beyond the far hedge
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 213
 	for i in 70:
 		var p := Vector3(rng.randf_range(-170.0, 170.0), Y, rng.randf_range(TownMap.BOUNDS.end.y + 4.0, r.end.y + 20.0))
-		batch(SUBURB + ("tree-large.glb" if rng.randf() < 0.7 else "tree-small.glb"), p, rng.randf_range(10.0, 14.0),
-			rng.randf() * TAU)
+		_plants.add(["linde", "fichte", "ahorn", "fichte", "birke"][rng.randi() % 5], p, rng.randf_range(9.0, 14.0), rng.randf() * TAU)
+
+
+func _water(centre: Vector3, radius: float) -> void:
+	var mi := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = 0.1
+	disc.radial_segments = 64
+	mi.mesh = disc
+	mi.position = centre - Vector3(0, 0.05, 0)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://src/world/shaders/water.gdshader")
+	mat.set_shader_parameter("clouds", preload("res://assets/textures/clouds.webp"))
+	mat.set_shader_parameter("ripples", preload("res://assets/textures/concrete_n.png"))
+	mat.set_shader_parameter("noise_map", preload("res://assets/textures/concrete.png"))
+	mat.set_shader_parameter("pond", Vector3(centre.x, centre.z, radius))
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 
 ## A flat round piece of ground of the given kind, its top at y.
@@ -964,9 +1162,10 @@ func _disc(centre: Vector3, radius: float, top: float, kind: int) -> void:
 	cyl.radial_segments = 48
 	cyl.rings = 1
 	mi.mesh = cyl
-	mi.material_override = ground_material(kind)
+	mi.material_override = Ground.material(kind)
 	mi.position = Vector3(centre.x, (top + RY - 0.1) * 0.5, centre.z)
 	add_child(mi)
+	_lawn.clear_disc(Vector2(centre.x, centre.z), radius)
 
 
 ## A park bench at pos, facing yaw (local +Z): wooden seat and backrest on two concrete feet.
@@ -995,8 +1194,7 @@ func _park_gate(e: Dictionary) -> void:
 	var len: float = back - (e.line + 1.0)
 	for side in [-1.0, 1.0]:
 		var x: float = TownMap.GATE_X + side * (TownMap.GATE_HALF + 0.45)
-		box(5, Vector3(x, Y + 0.6, e.line + 1.0 + len * 0.5), Vector3(0.8, 1.2, len))
-		batch(SUBURB + "planter.glb", Vector3(TownMap.GATE_X + side * (TownMap.GATE_HALF + 0.3), Y, door.z + 1.3), 3.0, 0.0)
+		hedge(Vector3(x, Y, e.line + 1.0 + len * 0.5), Vector3(len, 1.2, 0.8), PI / 2)
+		_plants.add("hortensie", Vector3(TownMap.GATE_X + side * (TownMap.GATE_HALF + 0.45), Y, door.z + 1.1), 0.95, side)
 		for k in 2:
-			batch(SUBURB + "tree-small.glb", Vector3(TownMap.GATE_X + side * (5.0 + 3.0 * k), Y, e.line + 6.0 + 7.0 * k), 9.0,
-				k * 2.1 + side)
+			_plants.add("birke", Vector3(TownMap.GATE_X + side * (5.0 + 3.0 * k), Y, e.line + 6.0 + 7.0 * k), 8.5, k * 2.1 + side)

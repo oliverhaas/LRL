@@ -211,3 +211,19 @@ and children want to see it again.
   child.
 - The banner and the lesson say where it came from ("LINKS!"/"RECHTS!"), which is not always the
   side the child did not check.
+
+## Part 13: a town to look at
+
+- Style: a German small town on a summer afternoon. It keeps Kenney's chunky toy shapes and gets
+  real surfaces: plaster, roof tiles, asphalt with patches, paving with kerb stones, lawns.
+- Trees, bushes and hedges have leaves and move in the wind. Gardens have fences, a gate and a path
+  to the door. The town does not end at its last street: fields, woods and a church hill follow.
+- The square has a fountain, benches and an advertising column. The bakery, the ice-cream parlour
+  and the kiosk have shop windows with goods, an awning and a sign.
+- Every street has its name on a sign at the corner.
+- The goal is a soft golden beam that sinks to a low glow when the child is near, so it does not hide
+  the door.
+- The words of a knockout are drawn on the screen, not in the world: they are always readable.
+- AgX tone mapping washes out bright colours. Toy colours are therefore darker in the code than they
+  look on the screen.
+- `tests/test_models.gd` checks that every face of the built models is the right side out.

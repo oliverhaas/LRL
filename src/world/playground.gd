@@ -5,6 +5,7 @@ extends Node3D
 const R := TownMap.PLAYGROUND
 const Y := TownMap.SIDEWALK_Y
 const GATE_X := 30.0
+const SAND := Rect2(R.position + Vector2(2.0, 2.0), R.size - Vector2(4.0, 6.0))
 
 var _t := 0.0
 var _swings: Array[Node3D] = []
@@ -14,10 +15,8 @@ var _mats: AnimationPlayer
 
 
 func _ready() -> void:
-	var sand := ShaderMaterial.new()
-	sand.shader = preload("res://src/world/shaders/ground.gdshader")
-	sand.set_shader_parameter("kind", 6)
-	_box(Vector3(R.get_center().x, Y + 0.02, R.get_center().y - 1.0), Vector3(R.size.x - 4.0, 0.04, R.size.y - 6.0), sand)
+	var sand := Ground.material(Ground.SAND)
+	_box(Vector3(SAND.get_center().x, Y + 0.02, SAND.get_center().y), Vector3(SAND.size.x, 0.04, SAND.size.y), sand)
 	_fence()
 	_slide(Vector3(20.0, Y, -4.0))
 	_swing_set(Vector3(38.0, Y, -6.0))
@@ -72,7 +71,7 @@ func _pole(a: Vector3, b: Vector3, r: float, mat: Material, parent: Node3D = sel
 
 
 func _fence() -> void:
-	var green := _mat(Color(0.2, 0.55, 0.35))
+	var green := _mat(Color(0.11, 0.40, 0.23))
 	var pickets: Array[Transform3D] = []
 	var corners := [Vector3(R.position.x, Y, R.position.y), Vector3(R.end.x, Y, R.position.y),
 		Vector3(R.end.x, Y, R.end.y), Vector3(R.position.x, Y, R.end.y)]
@@ -107,15 +106,15 @@ func _fence() -> void:
 	# gate posts with a sign
 	for dx in [-1.1, 1.1]:
 		_box(Vector3(GATE_X + dx, Y + 1.2, R.end.y), Vector3(0.18, 2.4, 0.18), green)
-	var sign := Shopfront.board("SPIELPLATZ", Color(1.0, 0.85, 0.25), Color(0.15, 0.4, 0.2), 3.4, 0.6)
+	var sign := Shopfront.board("SPIELPLATZ", Color(1.0, 0.74, 0.12), Color(0.08, 0.28, 0.14), 3.4, 0.6, true)
 	sign.position = Vector3(GATE_X, Y + 2.5, R.end.y + 0.1)
 	add_child(sign)
 
 
 func _slide(at: Vector3) -> void:
-	var red := _mat(Color(0.95, 0.25, 0.22))
-	var yellow := _mat(Color(1.0, 0.8, 0.2))
-	var blue := _mat(Color(0.25, 0.5, 0.9))
+	var red := _mat(Color(0.80, 0.09, 0.07))
+	var yellow := _mat(Color(0.98, 0.66, 0.06))
+	var blue := _mat(Color(0.10, 0.33, 0.72))
 	var h := 4.0
 	for c in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1)]:
 		_pole(at + c * 0.9, at + c * 0.9 + Vector3(0, h + 1.4, 0), 0.08, blue)
@@ -152,8 +151,8 @@ func _slide(at: Vector3) -> void:
 
 
 func _swing_set(at: Vector3) -> void:
-	var blue := _mat(Color(0.25, 0.5, 0.9))
-	var orange := _mat(Color(1.0, 0.55, 0.2))
+	var blue := _mat(Color(0.10, 0.33, 0.72))
+	var orange := _mat(Color(0.92, 0.38, 0.05))
 	var h := 3.0
 	for dx in [-2.4, 2.4]:
 		_pole(at + Vector3(dx, 0, -1.0), at + Vector3(dx, h, 0), 0.08, blue)
@@ -170,8 +169,8 @@ func _swing_set(at: Vector3) -> void:
 
 
 func _seesaw_at(at: Vector3) -> void:
-	var green := _mat(Color(0.35, 0.75, 0.3))
-	var red := _mat(Color(0.95, 0.25, 0.22))
+	var green := _mat(Color(0.25, 0.58, 0.16))
+	var red := _mat(Color(0.80, 0.09, 0.07))
 	_box(at + Vector3(0, 0.3, 0), Vector3(0.3, 0.6, 0.5), red)
 	_seesaw = Node3D.new()
 	_seesaw.position = at + Vector3(0, 0.62, 0)
@@ -205,7 +204,7 @@ void fragment() {
 	disc.material_override = mat
 	disc.position.y = 0.35
 	_spinner.add_child(disc)
-	var blue := _mat(Color(0.25, 0.5, 0.9))
+	var blue := _mat(Color(0.10, 0.33, 0.72))
 	for i in 4:
 		var a := TAU * i / 4.0
 		_pole(Vector3(cos(a) * 1.3, 0.4, sin(a) * 1.3), Vector3(cos(a) * 0.4, 1.3, sin(a) * 0.4), 0.04, blue, _spinner)
@@ -213,9 +212,7 @@ void fragment() {
 
 func _sandbox(at: Vector3) -> void:
 	var wood := _mat(Color(0.65, 0.45, 0.28))
-	var sand := ShaderMaterial.new()
-	sand.shader = preload("res://src/world/shaders/ground.gdshader")
-	sand.set_shader_parameter("kind", 6)
+	var sand := Ground.material(Ground.SAND)
 	_box(at + Vector3(0, 0.12, 0), Vector3(3.6, 0.2, 3.6), sand)
 	for side in [Vector3(1.9, 0, 0), Vector3(-1.9, 0, 0)]:
 		_box(at + side + Vector3(0, 0.15, 0), Vector3(0.2, 0.3, 4.0), wood)

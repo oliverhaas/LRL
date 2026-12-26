@@ -11,6 +11,7 @@ const BODY_SCALE := 1.9  ## Kenney mini characters are 0.67 tall; this makes a c
 const HOLD_SEC := 0.3  ## first person, right at the impact
 const GLANCE_SEC := 0.12  ## the eyes turn to what hit them this fast
 const PULL_SEC := 1.3
+const WORDS_SEC := 1.15  ## the comic burst is gone by then
 const ROOM := 0.2  ## once the body rests, lift the scene by this share of half the frame for the banner
 
 var map: TownMap
@@ -23,6 +24,7 @@ var _spin_axis := Vector3.RIGHT
 var _spin := 0.0
 var _resting := false
 var _t := 0.0
+var _real := 0.0  ## seconds since the hit, not slowed down
 var _rest_t := 0.0
 var _from: Transform3D
 var _wide_pos := Vector3.ZERO
@@ -31,6 +33,8 @@ var _glance := Basis()  ## the eyes looking back at what hit them
 var _center := Vector3.ZERO
 var _anim: AnimationPlayer
 var _stars: Node3D
+var _words: Control
+var _words_layer: CanvasLayer
 
 
 ## push_dir: where the vehicle was heading. came_from: unit vector toward where it came from, or
@@ -56,6 +60,7 @@ func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vect
 	_spin = 11.0
 	_resting = false
 	_t = 0.0
+	_real = 0.0
 	_rest_t = 0.0
 
 	cam = Camera3D.new()
@@ -69,8 +74,10 @@ func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vect
 	cam.current = true
 	var anchor := _impact
 	if came_from != Vector3.ZERO:
-		marker = _make_marker(words)
+		marker = _make_marker()
 		add_child(marker)
+		_words_layer = _make_words(words)
+		add_child(_words_layer)
 		marker.global_position = Vector3(_impact.x, 3.4, _impact.z) + came_from * 5.5
 		marker.rotation.y = atan2(-came_from.x, -came_from.z)
 		anchor = marker.global_position + came_from * 3.5  # the arrow tip and a bit of its label
@@ -83,19 +90,22 @@ func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vect
 
 
 func clear() -> void:
-	for n in [body, cam, marker, _stars]:
+	for n in [body, cam, marker, _stars, _words_layer]:
 		if n and is_instance_valid(n):
 			n.queue_free()
 	body = null
 	cam = null
 	marker = null
 	_stars = null
+	_words = null
+	_words_layer = null
 
 
 func tick(dt: float) -> void:
 	if body == null:
 		return
 	_t += dt
+	_real += dt / maxf(Engine.time_scale, 0.05)
 	if not _resting:
 		_vel.y -= GRAVITY * dt
 		body.global_position += _vel * dt
@@ -116,6 +126,7 @@ func tick(dt: float) -> void:
 		if _stars:
 			_stars.rotation.y += dt * 4.0
 	_update_camera(dt)
+	_update_words()
 	# the eyes fly off inside the body: it shows once the camera has pulled out of it
 	body.visible = cam.global_position.distance_to(body.global_position + Vector3.UP * 0.7) > 1.2
 
@@ -151,56 +162,63 @@ func _update_camera(dt: float) -> void:
 	cam.global_basis = eyes.slerp(look.basis, k) if k < 1.0 else look.basis
 
 
-func _make_marker(words: Array) -> Node3D:
+## A flat arrow like on a road sign, red with a white edge, lying in the air and pointing along -Z.
+func _make_marker() -> Node3D:
 	var root := Node3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.25, 0.2)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.2, 0.1)
-	mat.emission_energy_multiplier = 0.6
-	var shaft := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.8, 0.25, 3.0)
-	shaft.mesh = box
-	shaft.material_override = mat
-	shaft.position = Vector3(0, 0, 1.0)
-	root.add_child(shaft)
-	var head := MeshInstance3D.new()
-	var prism := PrismMesh.new()
-	prism.size = Vector3(2.0, 1.8, 0.25)
-	head.mesh = prism
-	head.material_override = mat
-	head.rotation.x = -PI / 2
-	head.position = Vector3(0, 0, -1.3)
-	root.add_child(head)
-	var label := Label3D.new()
-	label.text = words[0]
-	label.font = preload("res://src/ui/fonts.gd").bold()
-	label.font_size = 150
-	label.pixel_size = 0.012
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = Color(1, 0.95, 0.3)
-	label.outline_modulate = Color(0.25, 0.05, 0.05)
-	label.outline_size = 40
-	label.no_depth_test = true
-	# Both labels hang from one point and are pushed apart in screen space: seen from high above,
-	# a gap along world Y shrinks to nothing and the lines overlap.
-	label.position = Vector3(0, 1.9, 0.5)
-	label.offset = Vector2(0, 80)
-	root.add_child(label)
-	var small := Label3D.new()
-	small.text = words[1]
-	small.font = preload("res://src/ui/fonts.gd").bold()
-	small.font_size = 60
-	small.pixel_size = 0.01
-	small.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	small.outline_modulate = Color(0.1, 0.1, 0.15)
-	small.outline_size = 24
-	small.no_depth_test = true
-	small.position = Vector3(0, 1.9, 0.5)
-	small.offset = Vector2(0, -45)
-	root.add_child(small)
+	var s := Shapes.new().finish("satin")
+	for k in 2:
+		var g := 0.0 if k == 0 else 0.13
+		var outline := PackedVector2Array([Vector2(0, 2.2 + g * 1.5), Vector2(1.15 + g * 2.0, 0.6 - g), Vector2(0.42 + g, 0.6 - g), Vector2(0.42 + g, -2.4 - g),
+			Vector2(-0.42 - g, -2.4 - g), Vector2(-0.42 - g, 0.6 - g), Vector2(-1.15 - g * 2.0, 0.6 - g)])
+		s.plate(outline, 0.30 - k * 0.08, [Color(0.82, 0.05, 0.05), Color(0.97, 0.96, 0.94)][k], Vector3.ZERO, Basis(Vector3.RIGHT, -PI / 2))
+	var mi := MeshInstance3D.new()
+	mi.mesh = s.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 	return root
+
+
+## The words are drawn on the screen, not in the street, so that nothing hides them or dulls their
+## colour; they ride above the arrow and pop up once the comic burst is gone.
+func _make_words(words: Array) -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.layer = 0
+	_words = Control.new()
+	_words.modulate.a = 0.0
+	layer.add_child(_words)
+	var y := 0.0
+	for k in 2:
+		var label := Label.new()
+		label.text = words[k]
+		label.add_theme_font_override("font", preload("res://src/ui/fonts.gd").bold())
+		label.add_theme_font_size_override("font_size", [120, 44][k])
+		label.add_theme_color_override("font_color", [Color(1.0, 0.84, 0.12), Color.WHITE][k])
+		label.add_theme_color_override("font_outline_color", [Color(0.30, 0.03, 0.05), Color(0.10, 0.10, 0.16)][k])
+		label.add_theme_constant_override("outline_size", [34, 18][k])
+		var font: Font = preload("res://src/ui/fonts.gd").bold()
+		var size := font.get_string_size(words[k], HORIZONTAL_ALIGNMENT_LEFT, -1, [120, 44][k])
+		label.position = Vector2(-size.x * 0.5, y)
+		y += size.y * [0.92, 1.0][k]
+		_words.add_child(label)
+	for label in _words.get_children():
+		label.position.y -= y
+	return layer
+
+
+func _update_words() -> void:
+	if _words == null or marker == null:
+		return
+	var tip := marker.global_position + Vector3.UP * 0.9
+	var view := cam.get_viewport().get_visible_rect().size
+	_words.visible = not cam.is_position_behind(tip)
+	if not _words.visible:
+		return
+	var grow := clampf((_real - WORDS_SEC) / 0.22, 0.0, 1.0)
+	var size := view.y / 1080.0 * (1.0 + 0.25 * sin(grow * PI))
+	_words.modulate.a = grow
+	_words.scale = Vector2.ONE * size * maxf(grow, 0.01)
+	var at := cam.unproject_position(tip)
+	_words.position = Vector2(clampf(at.x, view.x * 0.22, view.x * 0.78), clampf(at.y, view.y * 0.25, view.y * 0.95))
 
 
 func _make_stars() -> Node3D:

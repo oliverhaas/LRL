@@ -16,12 +16,8 @@ func _ready() -> void:
 	_steel.albedo_color = BLUE
 	_steel.roughness = 0.45
 	_steel.metallic = 0.3
-	_stone = ShaderMaterial.new()
-	_stone.shader = preload("res://src/world/shaders/ground.gdshader")
-	_stone.set_shader_parameter("kind", 7)
-	var walk := ShaderMaterial.new()
-	walk.shader = _stone.shader
-	walk.set_shader_parameter("kind", 1)
+	_stone = Ground.material(Ground.CONCRETE)
+	var walk := Ground.material(Ground.SLABS)
 	var w := B.X1 - B.X0
 	var cx := (B.X0 + B.X1) * 0.5
 	# the deck: walkway on blue girders
