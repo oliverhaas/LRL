@@ -9,9 +9,9 @@ const MODELS := ["female-a", "female-b", "female-c", "female-e",
 	"male-e", "male-f"]
 const SCALE := 2.5
 const COUNT := 22
-const CLEAR := 1.1  ## they pass the child this far to the side
-const ROOM := 1.05  ## and may move this far off the middle of the sidewalk to do it
-const SEES := 5.0  ## they start stepping aside this far ahead
+const CLEAR := 1.4  ## they pass the child this far to the side
+const ROOM := 1.2  ## and may move this far off the middle of the sidewalk to do it
+const SEES := 6.5  ## they start stepping aside this far ahead
 const HEARS := 2.5  ## and for a child coming up behind them this far back
 const SHIFT := 1.4  ## m/s sideways
 

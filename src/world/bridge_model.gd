@@ -5,6 +5,7 @@ extends Node3D
 const B := TownMap.FootBridge
 const Y := TownMap.SIDEWALK_Y
 const STEP := 0.19  ## rise of one stair
+const BEAM := Vector2(-0.55, 0.22)  ## the girders reach from here to here above the walkway
 const BLUE := Color(0.22, 0.48, 0.86)
 
 var _steel: StandardMaterial3D
@@ -23,8 +24,7 @@ func _ready() -> void:
 	# the deck: walkway on blue girders
 	_box(Vector3(cx, B.DECK - 0.05, (B.DECK_S + B.DECK_N) * 0.5), Vector3(w, 0.1, B.DECK_S - B.DECK_N), walk)
 	for side in [-1.0, 1.0]:
-		_box(Vector3(cx + side * (w * 0.5 + 0.12), B.DECK - 0.35, (B.DECK_S + B.DECK_N) * 0.5),
-			Vector3(0.25, 0.8, B.DECK_S - B.DECK_N + 0.4), _steel)
+		_beam(cx + side * (w * 0.5 + 0.12), Vector2(B.DECK_N, B.DECK), Vector2(B.DECK_S, B.DECK), BEAM, 0.25, _steel)
 	var nosing := StandardMaterial3D.new()
 	nosing.albedo_color = Color(0.93, 0.80, 0.36)
 	nosing.roughness = 0.8
@@ -42,17 +42,15 @@ func _ready() -> void:
 			var out := signf(run) * 0.02
 			_box(Vector3(cx, h - 0.03, z0 + run * 0.5 - out), Vector3(w, 0.06, absf(run) + 0.02), walk)
 			_box(Vector3(cx, h - 0.02, z0 - out * 1.2 + signf(run) * 0.02), Vector3(w - 0.3, 0.044, 0.05), nosing)
-		# side stringers
-		var length := Vector2(top - foot, B.DECK - Y).length()
-		var angle := atan2(B.DECK - Y, absf(top - foot))
+		# side stringers, in line with the girders of the deck
 		for side in [-1.0, 1.0]:
-			var s := _box(Vector3(cx + side * (w * 0.5 + 0.12), (B.DECK + Y) * 0.5 + 0.1, (foot + top) * 0.5),
-				Vector3(0.25, 0.7, length), _steel)
-			s.rotation.x = angle if top < foot else -angle
-	# pillars at both road edges
+			_beam(cx + side * (w * 0.5 + 0.12), Vector2(foot, Y), Vector2(top, B.DECK), BEAM, 0.25, _steel)
+	# at both road edges two round pillars with a beam across them, on which the deck lies
+	var under := B.DECK + BEAM.x
 	for z in [TownMap.GREEN.position.y + 0.6, TownMap.PLAZA.end.y - 0.6]:
+		_box(Vector3(cx, under - 0.2, z), Vector3(w + 1.4, 0.4, 0.5), _steel)
 		for px in [B.X0 - 0.4, B.X1 + 0.4]:
-			_box(Vector3(px, B.DECK * 0.5, z), Vector3(0.5, B.DECK, 0.5), _steel)
+			_pillar(Vector3(px, 0, z), under - 0.4)
 	_railing(cx, w)
 	_signs(cx)
 
@@ -68,6 +66,36 @@ func _box(pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
 	return mi
 
 
+## A beam from a to b (each z, y) whose ends are cut upright, so that beams meet without a step.
+## span: how far it reaches below and above the line from a to b.
+func _beam(x: float, a: Vector2, b: Vector2, span: Vector2, wide: float, mat: Material) -> MeshInstance3D:
+	if a.x > b.x:
+		var c := a
+		a = b
+		b = c
+	var mi := _box(Vector3.ZERO, Vector3.ONE, mat)
+	var along := Vector3(0, b.y - a.y, b.x - a.x)
+	mi.transform = Transform3D(Basis(Vector3(wide, 0, 0), Vector3(0, span.y - span.x, 0), along),
+		Vector3(x, (a.y + b.y + span.x + span.y) * 0.5, (a.x + b.x) * 0.5))
+	return mi
+
+
+## A round steel pillar on a concrete foot.
+func _pillar(at: Vector3, tall: float) -> void:
+	for part in [[0.21, 0.0, tall, _steel], [0.34, 0.0, Y + 0.22, _stone]]:
+		var mi := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = part[0]
+		mesh.bottom_radius = part[0]
+		mesh.height = part[2] - part[1]
+		mesh.radial_segments = 28
+		mesh.rings = 1
+		mi.mesh = mesh
+		mi.material_override = part[3]
+		mi.position = at + Vector3(0, (part[1] + part[2]) * 0.5, 0)
+		add_child(mi)
+
+
 ## Hand rails along both sides, following the stairs and the deck.
 func _railing(cx: float, w: float) -> void:
 	var pts := [B.SOUTH, B.DECK_S, B.DECK_N, B.NORTH]
@@ -77,11 +105,9 @@ func _railing(cx: float, w: float) -> void:
 		for i in 3:
 			var z0: float = pts[i]
 			var z1: float = pts[i + 1]
-			var y0 := bridge.height(z0) + 1.05
-			var y1 := bridge.height(z1) + 1.05
-			var length := Vector2(z1 - z0, y1 - y0).length()
-			var rail := _box(Vector3(x, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3(0.1, 0.1, length), _steel)
-			rail.rotation.x = atan2(y1 - y0, -(z1 - z0)) if z1 < z0 else -atan2(y1 - y0, z1 - z0)
+			var a := Vector2(z0, bridge.height(z0))
+			var b := Vector2(z1, bridge.height(z1))
+			_beam(x, a, b, Vector2(1.0, 1.1), 0.1, _steel)
 			var posts := int(absf(z1 - z0) / 1.6) + 1
 			for k in posts + 1:
 				var z := lerpf(z0, z1, float(k) / posts)
@@ -90,8 +116,7 @@ func _railing(cx: float, w: float) -> void:
 			var glass := StandardMaterial3D.new()
 			glass.albedo_color = Color(0.75, 0.88, 1.0, 0.25)
 			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			var pane := _box(Vector3(x, (y0 + y1) * 0.5 - 0.5, (z0 + z1) * 0.5), Vector3(0.03, 0.9, length), glass)
-			pane.rotation.x = rail.rotation.x
+			var pane := _beam(x, a, b, Vector2(BEAM.y + 0.04, 0.97), 0.03, glass)
 			pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 

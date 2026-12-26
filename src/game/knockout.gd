@@ -11,7 +11,7 @@ const BODY_SCALE := 1.9  ## Kenney mini characters are 0.67 tall; this makes a c
 const HOLD_SEC := 0.3  ## first person, right at the impact
 const GLANCE_SEC := 0.12  ## the eyes turn to what hit them this fast
 const PULL_SEC := 1.3
-const WORDS_SEC := 1.15  ## the comic burst is gone by then
+const WORDS_SEC := 1.4  ## the comic burst is gone by then
 const ROOM := 0.2  ## once the body rests, lift the scene by this share of half the frame for the banner
 
 var map: TownMap

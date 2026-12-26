@@ -231,4 +231,11 @@ and children want to see it again.
 - People have round eyes, blink and smile. The children look like children: the player has a yellow
   jacket and a school satchel, Mats a red jumper, Paul stripes, Emma a pink jacket.
 - Home, Oma and Paul have a wooden arch with the name at the garden gate, so a child knows where to go.
+- The pond mirrors the trees, the sky and the ducks. Its water has rings and wakes where ducks swim,
+  field stones round it, reeds and lilies.
+- The school is easy to tell from the houses: a gate of two crayons with its name, bunting, paper
+  pictures in the windows, chalk on the yard and a rack with scooters. The playground has a gate with
+  its name too.
+- Nothing pops in or flickers when the child walks. No plant stands on a sidewalk or in a house.
+- Pedestrians step 1.4 m aside for the child, or a head fills the whole view.
 - `tests/test_models.gd` checks that every face of the built models is the right side out.

@@ -51,7 +51,7 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	_arrow.position.y = 1.35 + absf(sin(_t * 3.0)) * 0.45
+	_arrow.position.y = 1.0 + absf(sin(_t * 3.0)) * 0.4
 	_arrow.rotation.y += dt * 1.8
 	if viewer:
 		var d := Vector2(viewer.position.x - position.x, viewer.position.z - position.z).length()

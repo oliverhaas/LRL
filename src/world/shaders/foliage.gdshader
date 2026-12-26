@@ -30,7 +30,7 @@ void fragment() {
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	// a card seen from its edge is only a streak: let it go
 	vec3 flat_n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	float edge_on = smoothstep(0.08, 0.30, abs(dot(flat_n, VIEW)));
+	float edge_on = smoothstep(0.20, 0.48, abs(dot(flat_n, VIEW)));
 	ALPHA = clamp(t.a * (1.0 + mip * 0.28), 0.0, 1.0) * edge_on;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.35;

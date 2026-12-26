@@ -73,7 +73,10 @@ func _ready() -> void:
 	playground = preload("res://src/world/playground.gd").new()
 	add_child(playground)
 	_lawn.clear(playground.SAND)
+	for r in map.roads:
+		_lawn.clear(r.rect().grow(0.15))
 	_planters()
+	_room_for_houses()
 	_flush()
 
 
@@ -90,6 +93,15 @@ func _planters() -> void:
 				var foot: Vector3 = b[0]
 				if not shops.any(func(shop: Shopfront) -> bool: return shop.position.distance_to(foot) < Shopfront.W * 0.75):
 					_plants.add("busch", foot, b[1] * 1.15, foot.x * 3.0 + foot.z)
+
+
+## No tree grows into a house.
+func _room_for_houses() -> void:
+	var houses: Array[AABB] = []
+	for n in get_children():
+		if n is Node3D and n.scene_file_path.contains("building"):
+			houses.append(mesh_aabb(n))
+	_plants.keep_clear(houses)
 
 
 ## World-space bounds of all meshes under n (n must be in the tree).
@@ -485,7 +497,7 @@ func _house(e: Dictionary, sc: float, width: float, model := "", inset := GARDEN
 	var n := piece(path, Vector3.ZERO, scale_by, facing_yaw(e.out))
 	var aabb := mesh_aabb(n)
 	if (aabb.size.x if e.along_x else aabb.size.z) > width - 1.0:
-		n.queue_free()
+		n.free()
 		return null
 	_place_front(n, aabb, e, sc, inset)
 	Facades.paint(n, int(sc * 13.0 + e.line * 7.0))
@@ -1055,7 +1067,7 @@ func _square(b: Dictionary) -> void:
 		var n := piece(CITY + pick + ".glb", Vector3.ZERO, 10.0, PI)
 		var aabb := mesh_aabb(n)
 		if x + aabb.size.x > door.x - 3.8 and x < door.x + 6.4:
-			n.queue_free()
+			n.free()
 			x = door.x + 6.5
 			continue
 		n.position = Vector3(x - aabb.position.x, Y, TownMap.SHOP_FRONT - aabb.end.z)

@@ -97,6 +97,7 @@ func show_compass(angle: float, dist: float) -> void:
 func warn(text: String) -> void:
 	_warning.visible = text != ""
 	if text != "":
+		_light.visible = false  # they share the place at the bottom
 		_warning_label.text = text
 		var s := 1.0 + 0.04 * sin(_pulse * 8.0)
 		_warning.pivot_offset = _warning.size / 2

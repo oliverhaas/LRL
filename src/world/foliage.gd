@@ -63,6 +63,20 @@ func add_stretched(kind: String, at: Transform3D, backdrop := false) -> void:
 	(cells.get_or_add(cell, []) as Array).append(at)
 
 
+## Takes out the trees whose crown would reach into one of these boxes.
+func keep_clear(boxes: Array[AABB]) -> void:
+	for key: String in _plants:
+		var k: Dictionary = KINDS[key.get_slice("/", 0)]
+		if k.clear == 0.0 or key.ends_with("/1"):
+			continue
+		for cell in _plants[key]:
+			_plants[key][cell] = _plants[key][cell].filter(func(at: Transform3D) -> bool:
+				var s := at.basis.y.length()
+				var r: float = k.rx * s * 0.9
+				var crown := AABB(at.origin + Vector3(-r, k.clear * s, -r), Vector3(r * 2.0, k.h * s, r * 2.0))
+				return not boxes.any(func(b: AABB) -> bool: return b.intersects(crown)))
+
+
 static func _cell_size(kind: String, backdrop: bool) -> float:
 	if backdrop:
 		return CELL * 8.0
@@ -80,7 +94,15 @@ func flush() -> void:
 		for cell: Vector2i in _plants[key]:
 			var list: Array = _plants[key][cell]
 			var middle := Vector3((cell.x + 0.5) * size, 0, (cell.y + 0.5) * size)
-			# no margins on the ranges: between them neither detail would be drawn
+			# no margins on the ranges: between them neither detail would be drawn. For the same reason
+			# all details get the same bounds, for the distance is measured to their middle.
+			var bounds := AABB()
+			var plant := mesh(kind, variant, Detail.NEAR if not backdrop else Detail.HILL).get_aabb()
+			for i in list.size():
+				var at: Transform3D = list[i]
+				at.origin -= middle
+				bounds = at * plant if i == 0 else bounds.merge(at * plant)
+			bounds = bounds.grow(0.4)
 			# near plants throw the shadow of the simple ones, which costs far less and looks the same
 			for detail in ([Detail.NEAR, Detail.FAR, SHADOW] if not backdrop else [Detail.HILL]):
 				var mm := MultiMesh.new()
@@ -93,6 +115,7 @@ func flush() -> void:
 					mm.set_instance_transform(i, at)
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
+				mmi.custom_aabb = bounds
 				mmi.position = middle
 				if detail == Detail.NEAR or detail == SHADOW:
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if detail == SHADOW \

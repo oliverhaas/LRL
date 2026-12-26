@@ -36,8 +36,8 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   step round `player` and wait where `halt` says (main: in front of the driveway while a car backs
   out). The park behind the school row (`TownMap.PARK`) holds the Radweg (`map.radweg`, a Road of
   Kind BIKE, last in `map.roads`, level with the paths: vehicles ride at `road.surface()`), gravel
-  paths, the pond (`TownMap.POND`) and benches; `ducks.gd` paddles on it, `feed(p)` on a goal with
-  `"ducks": true`. `bike.gd` is a bicycle with a rider from simple shapes. The Spielstraße
+  paths, the pond (`TownMap.POND`) and benches; `pond.gd` is its water, stones and reeds and owns `ducks.gd`,
+  whose `feed(p)` runs on a goal with `"ducks": true`. `bike.gd` is a bicycle with a rider from simple shapes. The Spielstraße
   (`map.play_street`, a Road of Kind PLAY, just before the Radweg in `map.roads`) is level with its
   sides and ramps down at its ends: no kerb, no junction, no ordinary traffic, and `main` does not
   treat it as a street to cross. `bubbles.gd` is Emma with her soap bubbles there (`catch(p)` on a
@@ -49,13 +49,17 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   collapses their bush balls; `_planters()` in `town.gd` sets real bushes there. `foliage.gd` makes
   trees, bushes and hedges from leaf cards, `grass.gd` the blades near the player (`clear(rect)`
   keeps a place bare). `shapes.gd` builds bevelled boxes, tubes and turned shapes into one mesh;
-  `fences.gd`, `furniture.gd`, `shopfront.gd`, `playground.gd`, `beacon.gd` and `fountain_jets.gd`
-  use it. `countryside.gd` is what lies beyond the town, `sky.gd` the sky, light and clouds.
+  `fences.gd`, `furniture.gd`, `shopfront.gd`, `playground.gd`, `school.gd`, `beacon.gd`,
+  `fountain_jets.gd` and `ducks.gd` (`Shapes.loft`) use it.
+  The pond's mirror is a second camera under the water that looks up through the ground: ground and
+  water meshes must be on layer `Pond.UNMIRRORED`, or the mirror sees only their undersides
+  (`--mirror` in the town view shows its picture). `countryside.gd` is what lies beyond the town, `sky.gd` the sky, light and clouds.
   `bodywork.gd` (`Bodywork.dress`, vehicle.gdshader) paints the Kenney vehicles: palette cells say what
   is glass, tyre or paint, number plates come from `plates.png`. `folk.gd` does the same for people
   (folk.gdshader draws the faces, which blink): `Folk.child("kind"|"paul"|"mats"|"emma")` has clothes
   of its own (`LOOKS`), `Folk.adult(model, variant)` other colours per variant; never load a
-  character's .glb directly. `Facades.stock(n)` puts goods behind shop windows. `_gate()` is the
+  character's .glb directly. `Facades.stock(n)` puts goods behind shop windows, `Facades.panes(n)` finds the panes
+  (the school's paper pictures). `_gate()` is the
   arch with a name at home, Oma's and Paul's, `_garden_path()` leads from it to the door.
   `Signs.street_names` and `Signs.posters` make the name signs and the column's posters.
 - Textures in `assets/textures/` are made by `tools/make_textures.py`, the clouds by
@@ -109,6 +113,13 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
 
 ## Conventions and gotchas
 
+- `Foliage`: all details of a plant cell share one `custom_aabb`. The visibility range is measured to
+  its middle, so different bounds make the plants vanish for a frame. No range margins either.
+  `keep_clear(boxes)` drops trees that reach into houses.
+- While the town is being built, remove a rejected model with `free()`, not `queue_free()`: later
+  steps go through the children.
+- In shaders, clamp colours before `pow` (`max(c, 0.0)`): MSAA extrapolates vertex colours below 0 on
+  thin blades, and the NaN glows white.
 - yaw 0 looks north (-Z), positive yaw turns left; `look_dir() = (-sin yaw, 0, -cos yaw)`.
 - Right-hand traffic: `road.lane_offset(dir, lane)`, lane 0 is the inner one; along X, eastbound
   (+1) drives in the +Z half. Hauptstraße along X at z = -62; residential streets 6 m wide;
