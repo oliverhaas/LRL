@@ -1,0 +1,28 @@
+LRL: Links, rechts, links!
+==========================
+
+Ein Verkehrs-Lernspiel. Du erledigst Besorgungen in einer kleinen Stadt und schaust an jedem
+Bordstein erst links, dann rechts, dann noch einmal links.
+
+Starten
+  Windows: LRL.exe doppelklicken. Windows warnt vor dem ersten Start, weil das Programm nicht
+           signiert ist: "Weitere Informationen", dann "Trotzdem ausführen".
+  Linux:   LRL.x86_64 starten.
+  Beim allerersten Start dauert es etwas länger.
+
+Steuerung         Tastatur und Maus     Gamepad
+  Laufen          W A S D               linker Stick
+  Umsehen         Maus oder Q / E       rechter Stick
+  Rennen          Umschalt              L oder R
+  Weiter          Enter                 A
+  Pause, Menü     Esc oder P            Start
+  Ton an/aus      M
+  Vollbild        F11
+
+Ruckelt es?
+  Das Spiel stellt die Grafik selbst passend ein. Im Menü (Esc oder Start) kannst du sie unter
+  "Grafik" auch selbst wählen.
+  Das Spiel braucht eine Grafikkarte, die Vulkan kann.
+
+Quelltext: https://github.com/oliverhaas/LRL
+Wer was gemacht hat: CREDITS.md. Lizenzen: Ordner "lizenzen".

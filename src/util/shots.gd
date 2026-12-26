@@ -1,5 +1,7 @@
 extends Node
-## Saves screenshots at the wall-clock times given by --at, then quits (tools/screenshot.sh).
+## Saves screenshots at the wall-clock times given by --at, then quits (tools/screenshot.sh). With
+## --bench it also draws the same view as fast as it can for a moment: that is what the card can do.
+## The times of single frames say less, for between them the card idles at a low clock.
 
 signal taken
 
@@ -21,6 +23,17 @@ func _ready() -> void:
 	_run()
 
 
+func _bench() -> void:
+	RenderingServer.force_draw(false)
+	var from := Time.get_ticks_usec()
+	var frames := 0
+	while Time.get_ticks_usec() - from < 3000000:
+		RenderingServer.force_draw(false)
+		frames += 1
+	var sec := (Time.get_ticks_usec() - from) / 1e6
+	print("bench %.0f fps, %.1f ms a frame" % [frames / sec, 1000.0 * sec / frames])
+
+
 func _run() -> void:
 	for i in _times.size():
 		while (Time.get_ticks_msec() - _start) / 1000.0 < _times[i]:
@@ -34,5 +47,7 @@ func _run() -> void:
 		print("shot %s  %d fps, gpu %.1f ms, cpu %.1f ms, %d draw calls" % [path, Engine.get_frames_per_second(),
 			RenderingServer.viewport_get_measured_render_time_gpu(view), RenderingServer.viewport_get_measured_render_time_cpu(view),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		if Args.has("bench"):
+			_bench()
 		taken.emit()
 	get_tree().quit()

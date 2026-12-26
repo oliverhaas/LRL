@@ -245,3 +245,17 @@ and children want to see it again.
 - Bare side walls have a trellis with a climbing rose. Birches have hanging twigs.
 - Hints are dark on a cream label, like the rest of the screen texts: white text gets lost in clouds.
 - `tests/test_models.gd` checks that every face of the built models is the right side out.
+
+## Part 14: a game to give away
+
+- Builds for Windows and Linux: one file to start, no Godot needed. They open in fullscreen with a
+  title picture, because the first start compiles for a while.
+- Pause menu (Esc, P, Start): go on, graphics, sound, fullscreen, quit, and the controls. Everything in
+  it works with the gamepad alone.
+- Three graphics levels. High is the town as it was made. Medium has at most 1080 lines and does
+  without the light that surfaces throw on each other. Low has 720 lines that are scaled up, crisp
+  shadows close by, less grass, and clouds instead of trees in the pond.
+- Automatic is the default: high on a graphics card of its own, low on a built-in one, and down a
+  level when two spans of two seconds run below 88 % of the screen's rate. It never goes up by itself,
+  or it would swing back and forth. Choosing Automatisch in the menu starts it afresh.
+- The pond's mirror draws the town a second time. It works only within 25 m of the bank and sees 90 m.

@@ -6,6 +6,8 @@ const SUN := Vector3(-41, -58, 0)  ## high and from the west-southwest: both sid
 const DRIFT := 0.0011  ## radians a second
 
 var _dome: MeshInstance3D
+var _env := Environment.new()
+var _sun := DirectionalLight3D.new()
 
 
 ## Unit vector toward the sun.
@@ -20,7 +22,7 @@ func _ready() -> void:
 	sky_mat.set_shader_parameter("clouds", clouds)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	var env := Environment.new()
+	var env := _env
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -55,7 +57,7 @@ func _ready() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	var sun := _sun
 	sun.rotation_degrees = SUN
 	sun.light_color = Color(1.0, 0.91, 0.75)
 	sun.light_energy = 2.35
@@ -88,6 +90,17 @@ func _ready() -> void:
 	_dome.custom_aabb = AABB(Vector3.ONE * -2000.0, Vector3.ONE * 4000.0)
 	_dome.ignore_occlusion_culling = true
 	add_child(_dome)
+	add_to_group("graphics")
+
+
+func set_graphics(g: Dictionary) -> void:
+	_env.ssao_enabled = g.ssao
+	_env.ssil_enabled = g.ssil
+	_env.glow_enabled = g.glow
+	_sun.directional_shadow_max_distance = g.reach
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if g.splits == 4 \
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_split_1 = 0.07 if g.splits == 4 else 0.2
 
 
 func _process(dt: float) -> void:

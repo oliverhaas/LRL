@@ -213,20 +213,20 @@ func card_visible() -> bool:
 
 # --- building -----------------------------------------------------------------------------------
 
-func _panel_style(bg: Color, border: Color, radius := 18, border_w := 4) -> StyleBoxFlat:
+static func panel_style(bg: Color, border: Color, radius := 18, border_w := 4, margin := 14) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
 	sb.set_corner_radius_all(radius)
-	sb.set_content_margin_all(14)
+	sb.set_content_margin_all(margin)
 	sb.shadow_color = Color(0, 0, 0, 0.25)
 	sb.shadow_size = 6
 	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 
-func _label(text: String, size: int, color := INK, bold := true) -> Label:
+static func label(text: String, size: int, color := INK, bold := true) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", Fonts.bold() if bold else Fonts.regular())
@@ -237,13 +237,13 @@ func _label(text: String, size: int, color := INK, bold := true) -> Label:
 
 func _build_goal() -> void:
 	_goal = PanelContainer.new()
-	_goal.add_theme_stylebox_override("panel", _panel_style(PAPER, INK, 16, 3))
+	_goal.add_theme_stylebox_override("panel", panel_style(PAPER, INK, 16, 3))
 	_goal.position = Vector2(24, 20)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", -2)
-	_goal_title = _label("ZIEL", 18, PINK)
+	_goal_title = label("ZIEL", 18, PINK)
 	v.add_child(_goal_title)
-	_goal_text = _label("", 26)
+	_goal_text = label("", 26)
 	v.add_child(_goal_text)
 	_goal.add_child(v)
 	_root.add_child(_goal)
@@ -255,7 +255,7 @@ func _build_compass() -> void:
 	_compass.position.y = 64
 	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var disc := Panel.new()
-	disc.add_theme_stylebox_override("panel", _panel_style(PAPER, INK, 38, 4))
+	disc.add_theme_stylebox_override("panel", panel_style(PAPER, INK, 38, 4))
 	disc.size = Vector2(76, 76)
 	disc.position = -disc.size / 2
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -265,7 +265,7 @@ func _build_compass() -> void:
 		Vector2(-6, 22), Vector2(-6, 4), Vector2(-18, 8)])
 	_compass_arrow.color = PINK
 	_compass.add_child(_compass_arrow)
-	_compass_dist = _label("", 22, Color.WHITE)
+	_compass_dist = label("", 22, Color.WHITE)
 	_compass_dist.add_theme_color_override("font_outline_color", INK)
 	_compass_dist.add_theme_constant_override("outline_size", 8)
 	_compass_dist.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -277,12 +277,12 @@ func _build_compass() -> void:
 
 func _build_warning() -> void:
 	_warning = PanelContainer.new()
-	_warning.add_theme_stylebox_override("panel", _panel_style(Color(0.95, 0.22, 0.2), INK, 20, 4))
+	_warning.add_theme_stylebox_override("panel", panel_style(Color(0.95, 0.22, 0.2), INK, 20, 4))
 	_warning.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_warning.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_warning.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_warning.position.y -= 30
-	_warning_label = _label("", 30, Color.WHITE)
+	_warning_label = label("", 30, Color.WHITE)
 	_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_warning.add_child(_warning_label)
 	_warning.visible = false
@@ -291,7 +291,7 @@ func _build_warning() -> void:
 
 func _build_curb() -> void:
 	_curb = PanelContainer.new()
-	_curb.add_theme_stylebox_override("panel", _panel_style(PAPER, INK, 20, 3))
+	_curb.add_theme_stylebox_override("panel", panel_style(PAPER, INK, 20, 3))
 	_curb.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_curb.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_curb.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -299,29 +299,29 @@ func _build_curb() -> void:
 	var v := VBoxContainer.new()
 	v.name = "V"
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	var title := _label("Am Bordstein: erst gucken!", 26)
+	var title := label("Am Bordstein: erst gucken!", 26)
 	title.name = "Title"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(title)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 12)
-	_turn_left = _label("<", 40, PINK)
+	_turn_left = label("<", 40, PINK)
 	h.add_child(_turn_left)
 	for word in ["LINKS", "RECHTS", "LINKS"]:
 		var box := PanelContainer.new()
-		var sb := _panel_style(Color.WHITE, PINK, 14, 3)
+		var sb := panel_style(Color.WHITE, PINK, 14, 3)
 		sb.set_content_margin_all(10)
 		sb.content_margin_left = 18
 		sb.content_margin_right = 18
 		sb.shadow_size = 0
 		box.add_theme_stylebox_override("panel", sb)
-		var l := _label(word, 28)
+		var l := label(word, 28)
 		box.add_child(l)
 		h.add_child(box)
 		_chips.append(l)
 		_chip_boxes.append(box)
-	_turn_right = _label(">", 40, PINK)
+	_turn_right = label(">", 40, PINK)
 	h.add_child(_turn_right)
 	v.add_child(h)
 	_curb.add_child(v)
@@ -331,7 +331,7 @@ func _build_curb() -> void:
 
 func _build_light() -> void:
 	_light = PanelContainer.new()
-	_light.add_theme_stylebox_override("panel", _panel_style(PAPER, INK, 20, 3))
+	_light.add_theme_stylebox_override("panel", panel_style(PAPER, INK, 20, 3))
 	_light.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_light.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_light.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -339,7 +339,7 @@ func _build_light() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
 	var housing := PanelContainer.new()
-	var sb := _panel_style(Color(0.13, 0.14, 0.15), INK, 10, 2)
+	var sb := panel_style(Color(0.13, 0.14, 0.15), INK, 10, 2)
 	sb.set_content_margin_all(6)
 	sb.shadow_size = 0
 	housing.add_theme_stylebox_override("panel", sb)
@@ -359,7 +359,7 @@ func _build_light() -> void:
 		_light_lamps.append(lamp)
 	housing.add_child(v)
 	h.add_child(housing)
-	_light_label = _label("Rot: warten.", 30)
+	_light_label = label("Rot: warten.", 30)
 	_light_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_light_label.size_flags_vertical = Control.SIZE_FILL
 	h.add_child(_light_label)
@@ -369,8 +369,8 @@ func _build_light() -> void:
 
 
 func _build_hint() -> void:
-	_hint = _label("", 26, INK)
-	var pill := _panel_style(PAPER, INK, 16, 3)
+	_hint = label("", 26, INK)
+	var pill := panel_style(PAPER, INK, 16, 3)
 	pill.content_margin_left = 18
 	pill.content_margin_right = 18
 	pill.content_margin_top = 6
@@ -386,7 +386,7 @@ func _build_hint() -> void:
 
 func _build_dot() -> void:
 	_dot = Panel.new()
-	var sb := _panel_style(Color(1, 1, 1, 0.9), Color(INK, 0.55), 5, 2)
+	var sb := panel_style(Color(1, 1, 1, 0.9), Color(INK, 0.55), 5, 2)
 	sb.shadow_size = 0
 	_dot.add_theme_stylebox_override("panel", sb)
 	_dot.size = Vector2(10, 10)
@@ -402,7 +402,7 @@ func _build_bam() -> void:
 	_bam.size = _bam.custom_minimum_size
 	_bam.set_anchors_preset(Control.PRESET_CENTER)
 	_bam.position = -_bam.size / 2
-	_bam_label = _label("RUMMS!", 120, Color(0.98, 0.2, 0.15))
+	_bam_label = label("RUMMS!", 120, Color(0.98, 0.2, 0.15))
 	_bam_label.add_theme_color_override("font_outline_color", INK)
 	_bam_label.add_theme_constant_override("outline_size", 28)
 	_bam_label.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -415,7 +415,7 @@ func _build_bam() -> void:
 
 func _build_card() -> void:
 	_card = PanelContainer.new()
-	var sb := _panel_style(PAPER, INK, 28, 5)
+	var sb := panel_style(PAPER, INK, 28, 5)
 	sb.set_content_margin_all(36)
 	_card.add_theme_stylebox_override("panel", sb)
 	_card.custom_minimum_size = Vector2(760, 0)
@@ -424,23 +424,23 @@ func _build_card() -> void:
 	_card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 16)
-	_card_title = _label("", 64, PINK)
+	_card_title = label("", 64, PINK)
 	_card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_card_title)
-	_card_lines = _label("", 32, INK, false)
+	_card_lines = label("", 32, INK, false)
 	_card_lines.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_card_lines.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_card_lines)
 	var rule_box := PanelContainer.new()
-	var rsb := _panel_style(Color(1.0, 0.93, 0.55), Color(0.85, 0.65, 0.1), 16, 3)
+	var rsb := panel_style(Color(1.0, 0.93, 0.55), Color(0.85, 0.65, 0.1), 16, 3)
 	rsb.shadow_size = 0
 	rule_box.add_theme_stylebox_override("panel", rsb)
-	_card_rule = _label("", 34)
+	_card_rule = label("", 34)
 	_card_rule.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_card_rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rule_box.add_child(_card_rule)
 	v.add_child(rule_box)
-	_card_prompt = _label("", 26, Color(0.45, 0.45, 0.55))
+	_card_prompt = label("", 26, Color(0.45, 0.45, 0.55))
 	_card_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_card_prompt)
 	_card.add_child(v)
@@ -450,7 +450,7 @@ func _build_card() -> void:
 
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
-	var sb := _panel_style(PAPER, INK, 26, 5)
+	var sb := panel_style(PAPER, INK, 26, 5)
 	sb.set_content_margin_all(26)
 	sb.content_margin_left = 36
 	sb.content_margin_right = 36
@@ -467,9 +467,9 @@ func _build_banner() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.alignment = BoxContainer.ALIGNMENT_CENTER
 	left.add_theme_constant_override("separation", 6)
-	_banner_title = _label("", 58, PINK)
+	_banner_title = label("", 58, PINK)
 	left.add_child(_banner_title)
-	_banner_lines = _label("", 30, INK, false)
+	_banner_lines = label("", 30, INK, false)
 	left.add_child(_banner_lines)
 	h.add_child(left)
 	var right := VBoxContainer.new()
@@ -477,18 +477,18 @@ func _build_banner() -> void:
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
 	right.add_theme_constant_override("separation", 12)
 	var rule_box := PanelContainer.new()
-	var rsb := _panel_style(Color(1.0, 0.93, 0.55), Color(0.85, 0.65, 0.1), 16, 3)
+	var rsb := panel_style(Color(1.0, 0.93, 0.55), Color(0.85, 0.65, 0.1), 16, 3)
 	rsb.shadow_size = 0
 	rule_box.add_theme_stylebox_override("panel", rsb)
-	_banner_rule = _label("", 32)
+	_banner_rule = label("", 32)
 	_banner_rule.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rule_box.add_child(_banner_rule)
 	right.add_child(rule_box)
 	var foot := HBoxContainer.new()
-	_banner_count = _label("", 25, INK.lerp(PAPER, 0.22), false)
+	_banner_count = label("", 25, INK.lerp(PAPER, 0.22), false)
 	_banner_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(_banner_count)
-	_banner_prompt = _label("", 25, INK.lerp(PAPER, 0.22))
+	_banner_prompt = label("", 25, INK.lerp(PAPER, 0.22))
 	foot.add_child(_banner_prompt)
 	right.add_child(foot)
 	h.add_child(right)

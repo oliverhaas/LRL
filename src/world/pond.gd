@@ -6,10 +6,10 @@ extends Node3D
 
 const WATER_Y := TownMap.SIDEWALK_Y + 0.03
 const UNMIRRORED := 2  ## the layer of ground and water: the mirror looks up from below them
-const NEAR := 42.0  ## the mirror works up to here, and fades out until FAR
-const FAR := 52.0
+const NEAR := 17.0  ## the mirror works up to here from the bank, and fades out until FAR: it draws the town twice
+const FAR := 25.0
+const SIGHT := 90.0  ## how far the mirror sees; beyond it nothing stands high enough to be in the water
 const WIDER := 1.12  ## the mirror sees a little more than the screen, for the ripples to reach into
-const SHRINK := 0.5  ## its size against the screen
 ## Reeds along the bank: angle in turns (0 is east, 0.25 south) and how far they reach along it. None
 ## to the north, where the path comes and the ducks are fed.
 const REEDS := [[0.06, 0.035], [0.17, 0.05], [0.335, 0.045], [0.45, 0.03], [0.565, 0.04]]
@@ -17,6 +17,7 @@ const REEDS := [[0.06, 0.035], [0.17, 0.05], [0.335, 0.045], [0.45, 0.03], [0.56
 const LILIES := [[0.115, 6.3, 1.3], [0.405, 6.2, 1.5], [0.25, 6.7, 0.9], [0.92, 6.6, 0.9]]
 
 var ducks: Ducks
+var _shrink := 0.5  ## size of the mirror against the screen, 0: only clouds in the water
 var _water: ShaderMaterial
 var _mirror: SubViewport
 var _eye: Camera3D
@@ -38,6 +39,11 @@ func _ready() -> void:
 	for l in LILIES:
 		ducks.keep_off.append(Vector3(_at(l[0], l[1]).x, _at(l[0], l[1]).z, l[2]))
 	add_child(ducks)
+	add_to_group("graphics")
+
+
+func set_graphics(g: Dictionary) -> void:
+	_shrink = g.mirror
 
 
 ## A point on the water.
@@ -90,7 +96,7 @@ func _process(_dt: float) -> void:
 	var on := 0.0
 	if cam:
 		var far := cam.global_position.distance_to(_middle) - TownMap.POND.z
-		on = smoothstep(FAR, NEAR, far) if _in_view(cam) and cam.global_position.y > WATER_Y + 0.05 else 0.0
+		on = smoothstep(FAR, NEAR, far) if _shrink > 0.0 and _in_view(cam) and cam.global_position.y > WATER_Y + 0.05 else 0.0
 	_water.set_shader_parameter("mirrored", on)
 	_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on > 0.0 else SubViewport.UPDATE_DISABLED
 	if on > 0.0:
@@ -108,7 +114,7 @@ func _follow(cam: Camera3D) -> void:
 		env.glow_enabled = false
 		env.adjustment_enabled = false
 		_eye.environment = env
-	var size := Vector2i(get_viewport().get_visible_rect().size * SHRINK)
+	var size := Vector2i(get_viewport().get_visible_rect().size * _shrink)
 	if _mirror.size != size:
 		_mirror.size = size
 	var t := cam.global_transform.orthonormalized()
@@ -118,7 +124,7 @@ func _follow(cam: Camera3D) -> void:
 	_eye.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(cam.fov) * 0.5) * WIDER))
 	_eye.keep_aspect = cam.keep_aspect
 	_eye.near = cam.near
-	_eye.far = cam.far
+	_eye.far = minf(cam.far, SIGHT)
 
 
 func _in_view(cam: Camera3D) -> bool:

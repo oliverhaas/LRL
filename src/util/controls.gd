@@ -25,6 +25,9 @@ static func setup() -> void:
 	_buttons("run", [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER])
 	_buttons("confirm", [JOY_BUTTON_A])
 	_buttons("pause", [JOY_BUTTON_START])
+	# Godot's own menu actions know the D-pad and the stick, but not A and B
+	_buttons("ui_accept", [JOY_BUTTON_A])
+	_buttons("ui_cancel", [JOY_BUTTON_B])
 
 
 static func _ensure(action: String) -> void:

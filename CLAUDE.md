@@ -14,16 +14,23 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   but goes at green without looking; impatient: looks at every kerb, never waits; dodge: steps out
   without looking and back just in time), `--mission=N`,
   `--place=x,z,yawdeg` and `--go` start anywhere, `--punish=<id>` fixes the punisher,
-  `--traffic=0` empties the streets.
+  `--traffic=0` empties the streets, `--graphics=low|medium|high` sets the level (screenshots and
+  tests are on high otherwise), `--bench` also prints the frame rate at full load. Trust that one: in
+  an offscreen run the card idles at a low clock, and the gpu ms of single frames come out too high.
 - The town without the game: `SCENE=res://tools/town_view.tscn tools/screenshot.sh OUT 5 --
   --cam=x,y,z,yawdeg,pitchdeg` (pitch -89.5 for straight down, -90 renders nothing); `--bikes=x,z`
   puts a town bike and a racing bike there,
   `--fleet=x,z` every vehicle, `--people=x,z` everybody, `--oddities=x,z` the elephant, the
   steamroller and the snail. Several views in one run: `--cam="a;b;c"` (OUT_1, OUT_2,
-  ...). `--costs` holds the first view and prints the GPU time of each part of the town.
+  ...). `--costs` holds the first view and prints the frame time without each part of
+  the town (`--costs=plants,shadow` only those).
 - Every game run started by an agent is muted (`--audio-driver Dummy`, `--mute`); the user works on
   this machine.
 - Commit to main, no attribution lines.
+- `tools/export.sh` builds `build/LRL-windows.zip` and `build/LRL-linux.tar.gz` (with
+  `tools/liesmich.txt` and the licences). For a release: raise the version in `project.godot` and
+  `export_presets.cfg`, build, start the Linux build, `gh release create`. The Windows build runs in
+  the wine of Steam's Proton, not in the system's wine 9 (it crashes with any Godot 4.6 program).
 
 ## Code
 
@@ -124,6 +131,10 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `{"chase": "bubbles", "aside": true}` runs where `autopilot.target` (`game._chase`) says until
   `check` says enough; tests that drive the bubbles errand set `target = game._chase` too.
 - `src/ui/`: HUD (errand title, compass, kerb chips, Hauptstraße warning, cards, lesson banner).
+  `menu.gd` is the pause menu (Esc, P, Start), it pauses the tree and also handles M and F11.
+- `src/util/graphics.gd` (`Graphics.LEVELS`): a node with a cheaper way to look joins the group
+  "graphics" and has `set_graphics(settings)`. "auto" goes a level down after two slow windows of
+  2 s. `settings.gd` keeps the choices in `user://settings.cfg`, but not in headless or `--shots` runs.
 
 ## Conventions and gotchas
 

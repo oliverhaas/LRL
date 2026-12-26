@@ -22,22 +22,30 @@ banner says what went wrong.
 
 ## Play
 
-You need [Godot 4.6](https://godotengine.org) at `~/godot/godot` or in `$GODOT`. The first start takes
-a little longer, because Godot imports the assets.
+Download the game for Windows or Linux from the
+[releases](https://github.com/oliverhaas/LRL/releases/latest), unpack it and start `LRL.exe` or
+`LRL.x86_64`. It needs a graphics card that can do Vulkan. The program is not signed, so Windows
+warns before the first start: "Weitere Informationen", then "Trotzdem ausführen". The first start
+takes a little longer.
+
+From the source you need [Godot 4.6](https://godotengine.org) at `~/godot/godot` or in `$GODOT`:
 
     tools/play.sh            # extra arguments go to the game, e.g. tools/play.sh --mute
 
 | Action | Keyboard and mouse | Gamepad |
 | --- | --- | --- |
 | Walk | W A S D, Up/Down | left stick |
-| Look around | mouse (click into the window first), Left/Right or Q/E | right stick |
+| Look around | mouse, Left/Right or Q/E | right stick |
 | Run | Shift | shoulder buttons |
-| Again (after a card) | Enter or Space | A |
-| Release the mouse | Esc or P | Start |
+| Go on (cards) | Enter, Space or click | A |
+| Pause and menu | Esc or P | Start |
 | Sound on/off | M | |
 | Fullscreen | F11 | |
 
-Game arguments (after `--`): `--mute`, `--traffic=0`, `--punish=<id>` to always get one punisher
+The menu has the graphics levels Niedrig, Mittel and Hoch. Automatisch picks one for your graphics
+card and goes down while the game stutters.
+
+Game arguments (after `--`): `--mute`, `--graphics=low|medium|high|auto`, `--traffic=0`, `--punish=<id>` to always get one punisher
 (`muellauto`, `feuerwehr`, `paketauto`, `elefant`, `traktor`, `rennauto`, `krankenwagen`; on the
 Hauptstraße `herde`, `konvoi`, `blaulicht`; on the Radweg `radrennen`; in the Spielstraße
 `dampfwalze`, `schnecke`), `--mission=1..13` to start
@@ -49,6 +57,8 @@ at an errand,
 
     tools/run_tests.sh                                   # GUT tests, headless
     tools/screenshot.sh shots/a.png 3,6 -- --demo=careless --punish=elefant
+
+    tools/export.sh                                      # Windows and Linux builds in build/
 
 Screenshots render offscreen on the GPU with the sound off and print fps and frame times. The town
 alone, from any camera: `SCENE=res://tools/town_view.tscn tools/screenshot.sh shots/t.png 5 --

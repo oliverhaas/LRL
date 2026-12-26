@@ -40,6 +40,8 @@ var punisher: Punisher
 var knockout: Knockout
 var hud: Hud
 var sfx: Sfx
+var graphics: Graphics
+var menu: Menu
 var look := LookCheck.new()
 var autopilot: Autopilot
 var ball: Ball
@@ -68,6 +70,7 @@ var _vel := Vector3.ZERO  ## how fast it walks, flat
 ## Cars in view in the punisher's way: each goes in a puff when it gets there, the rest at the hit.
 var _sweep: Array = []
 var _landed := false
+var _greeted := false  ## the controls were shown
 var _card_timer := 0.0
 var _brief_timer := 0.0
 
@@ -123,13 +126,22 @@ func _ready() -> void:
 	add_child(sfx)
 	look.look_counted.connect(func(step: int, _side: String): sfx.play("tick_%d" % step, -4.0))
 	add_child(preload("res://src/util/shots.gd").new())
+	graphics = Graphics.new()
+	add_child(graphics)
+	menu = Menu.new()
+	menu.graphics = graphics
+	menu.sfx = sfx
+	add_child(menu)
 	start_mission(clampi(int(Args.value("mission", "1")) - 1, 0, missions.size() - 1))
 	if Args.has("place"):
 		var v := Args.value("place").split_floats(",")
 		_respawn(Vector3(v[0], 0, v[1]), deg_to_rad(v[2]) if v.size() > 2 else 0.0)
 	traffic.prefill(player.position)
 	if autopilot == null and DisplayServer.get_name() != "headless":
-		hud.hint("Klick ins Bild, dann guckst du mit der Maus", 6.0)
+		# an exported game starts in fullscreen (project.godot), unless the player chose the window
+		var full: bool = Settings.value("fullscreen", OS.has_feature("template"))
+		if Settings.kept() and full != Menu.is_fullscreen():
+			Menu.set_fullscreen(full)
 
 
 ## Starts errand i at its door, with its card up.
@@ -186,6 +198,11 @@ func _go() -> void:
 	player.controls = true
 	hud.hide_card()
 	hud.show_play(true)
+	_catch_mouse()
+	if autopilot == null and not _greeted:
+		_greeted = true
+		hud.hint("Linker Stick: laufen. Rechter Stick: gucken." if not Input.get_connected_joypads().is_empty()
+			else "W A S D: laufen. Mit der Maus guckst du.", 6.0)
 	if missions[mission].get("ball", false) and ball.state == Ball.State.READY:
 		ball.kick()
 		town.playground.kick()
@@ -318,15 +335,17 @@ func confirm() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and state == State.PLAY and autopilot == null:
+	if event is InputEventMouseButton and event.pressed:
+		if state == State.PLAY:
+			_catch_mouse()
+		else:
+			confirm()  # a click on a card is an answer to it
+
+
+## From now on the mouse turns the head.
+func _catch_mouse() -> void:
+	if autopilot == null and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event.is_action_pressed("pause"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event.is_action_pressed("mute"):
-		sfx.set_muted(not sfx.is_muted())
-	elif event.is_action_pressed("fullscreen"):
-		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _play(dt: float) -> void:

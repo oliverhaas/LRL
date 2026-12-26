@@ -39,7 +39,7 @@ func _ready() -> void:
 	_ambience.volume_db = -10.0
 	add_child(_ambience)
 	_ambience.play()
-	set_muted(Args.has("mute"))
+	set_muted(Args.has("mute") or Settings.value("muted", false))
 
 
 func play(sound: String, db := 0.0, pitch := 1.0) -> void:

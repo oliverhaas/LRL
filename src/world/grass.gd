@@ -43,6 +43,12 @@ func flush() -> void:
 	var lawn := ImageTexture.create_from_image(_lawn)
 	add_child(_field(_tuft(), TUFTS, lawn, false))
 	add_child(_field(_daisy(), DAISIES, lawn, true))
+	add_to_group("graphics")
+
+
+func set_graphics(g: Dictionary) -> void:
+	for field: MultiMeshInstance3D in get_children():
+		field.multimesh.visible_instance_count = int(field.multimesh.instance_count * g.grass)
 
 
 func _field(mesh: ArrayMesh, count: int, lawn: Texture2D, flower: bool) -> MultiMeshInstance3D:

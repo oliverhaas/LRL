@@ -125,10 +125,24 @@ func flush() -> void:
 					mmi.visibility_range_end = far
 				elif detail == Detail.FAR:
 					mmi.visibility_range_begin = far
+				if detail != Detail.HILL:
+					mmi.set_meta("far", far)
 				if detail == Detail.HILL or shrub and detail == Detail.FAR:
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(mmi)
 	_plants.clear()
+	add_to_group("graphics")
+
+
+## Moves the distance at which the simple plants take over.
+func set_graphics(g: Dictionary) -> void:
+	for mmi: GeometryInstance3D in get_children():
+		if mmi.has_meta("far"):
+			var far: float = mmi.get_meta("far") * g.plants
+			if mmi.visibility_range_end > 0.0:
+				mmi.visibility_range_end = far
+			else:
+				mmi.visibility_range_begin = far
 
 
 ## The mesh of a kind; variant picks one of its individuals.
