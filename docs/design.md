@@ -226,4 +226,9 @@ and children want to see it again.
 - The words of a knockout are drawn on the screen, not in the world: they are always readable.
 - AgX tone mapping washes out bright colours. Toy colours are therefore darker in the code than they
   look on the screen.
+- Cars have number plates from a town that does not exist (LRL), taxis are ivory and the refuse truck
+  is orange, as in Germany.
+- People have round eyes, blink and smile. The children look like children: the player has a yellow
+  jacket and a school satchel, Mats a red jumper, Paul stripes, Emma a pink jacket.
+- Home, Oma and Paul have a wooden arch with the name at the garden gate, so a child knows where to go.
 - `tests/test_models.gd` checks that every face of the built models is the right side out.

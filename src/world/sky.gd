@@ -59,9 +59,11 @@ func _ready() -> void:
 	sun.rotation_degrees = SUN
 	sun.light_color = Color(1.0, 0.91, 0.75)
 	sun.light_energy = 2.35
-	sun.light_angular_distance = 0.5
+	# no angular size: its wide penumbra is drawn with a dither pattern that shows on pale paving
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 1.6
+	sun.shadow_normal_bias = 3.0
+	sun.shadow_bias = 0.08
 	sun.directional_shadow_max_distance = 150.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_split_1 = 0.07

@@ -13,6 +13,7 @@ instance uniform vec3 trim_tint = vec3(0.93, 0.91, 0.86);
 instance uniform vec3 door_tint = vec3(0.36, 0.24, 0.17);
 instance uniform float grey_walls = 0.0;  // 1 for city buildings, whose walls use the light grey swatch
 
+instance uniform float shelves = 0.0;  // 1: shops with goods behind the windows at the street
 instance uniform float many = 0.0;  // 1 in a MultiMesh: walls from its colours, roofs from its custom data
 
 varying flat vec3 wall_c;
@@ -26,6 +27,31 @@ vec3 to_linear(vec3 c) {
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// What stands behind a shop window: goods on shelves half a metre back, dim and warm.
+vec3 shop_window(vec2 p, vec3 look, vec3 n, vec3 t) {
+	vec2 q = p + vec2(dot(look, t), look.y) * 0.55 / max(-dot(look, n), 0.15);
+	float shelf = 0.52;
+	float row = floor(q.y / shelf);
+	float y = fract(q.y / shelf) * shelf;
+	float slot = 0.21;
+	float id = floor(q.x / slot);
+	float x = abs(fract(q.x / slot) - 0.5) * slot;
+	float a = hash(vec2(id, row));
+	float b = hash(vec2(id + 17.0, row * 3.0));
+	float high = 0.14 + 0.26 * a;
+	float wide = 0.055 + 0.045 * b;
+	vec3 c = vec3(0.40, 0.33, 0.25) * (0.7 + 0.5 * y / shelf);
+	const vec3 COLOURS[7] = {vec3(0.74, 0.22, 0.16), vec3(0.86, 0.62, 0.20), vec3(0.24, 0.42, 0.62), vec3(0.88, 0.84, 0.74),
+		vec3(0.34, 0.50, 0.28), vec3(0.55, 0.34, 0.20), vec3(0.80, 0.52, 0.46)};
+	vec3 thing = COLOURS[int(b * 6.99)];
+	thing *= 0.75 + 0.35 * smoothstep(wide, 0.0, x);
+	thing = mix(thing, vec3(0.85, 0.83, 0.76), step(abs(y - 0.04 - high * 0.45), 0.035) * step(0.4, a));
+	float there = smoothstep(0.004, -0.004, x - wide) * smoothstep(0.004, -0.004, y - 0.04 - high) * step(0.12, b);
+	c = mix(c, thing, there);
+	c = mix(c, vec3(0.42, 0.29, 0.18), step(y, 0.04));
+	return c * 0.72;
 }
 
 void vertex() {
@@ -46,6 +72,7 @@ void fragment() {
 	bool wall = mid && cell.x >= 6 && cell.x < 8;
 	bool trim = mid && cell.x < 2;
 	bool door = mid && cell.x >= 2 && cell.x < 4;
+	bool ledge = mid && cell.x >= 8 && cell.x < 10 && grey_walls > 0.5 && wpos.y < 1.2;
 	bool roof = uv.y >= 0.25 && uv.y < 0.5 && cell.x < 2;
 	bool glass = uv.y >= 0.25 && uv.y < 0.5 && cell.x >= 10 && cell.x < 12;
 	float shade = 1.0 - clamp(fract(uv.y * 4.0), 0.0, 1.0);  // the swatch's gradient, without its steps
@@ -94,9 +121,15 @@ void fragment() {
 	} else if (glass) {
 		// a dim room behind it: darker below, a pale curtain at the top
 		c = mix(vec3(0.10, 0.13, 0.17), vec3(0.30, 0.36, 0.42), smoothstep(0.2, 0.9, shade));
+		if (shelves > 0.5 && wpos.y < 3.4 && an.y < 0.3) {
+			c = shop_window(p, normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz), n, t);
+		}
 		rough = 0.06;
 		spec = 0.9;
 		bump = 0.0;
+	} else if (ledge) {
+		c = door_tint * 0.8 * (1.0 + 0.25 * grain);
+		rough = 0.6;
 	} else if (door) {
 		c = door_tint * (0.75 + 0.25 * shade) * (1.0 + 0.25 * grain);
 		rough = 0.6;

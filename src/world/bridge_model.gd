@@ -25,6 +25,9 @@ func _ready() -> void:
 	for side in [-1.0, 1.0]:
 		_box(Vector3(cx + side * (w * 0.5 + 0.12), B.DECK - 0.35, (B.DECK_S + B.DECK_N) * 0.5),
 			Vector3(0.25, 0.8, B.DECK_S - B.DECK_N + 0.4), _steel)
+	var nosing := StandardMaterial3D.new()
+	nosing.albedo_color = Color(0.93, 0.80, 0.36)
+	nosing.roughness = 0.8
 	# stairs: solid steps down to the ground
 	for stair in [[B.SOUTH, B.DECK_S], [B.NORTH, B.DECK_N]]:
 		var foot: float = stair[0]
@@ -34,7 +37,11 @@ func _ready() -> void:
 		for i in n:
 			var z0 := foot + run * i
 			var h := Y + (B.DECK - Y) * (i + 1) / n
-			_box(Vector3(cx, h * 0.5, z0 + run * 0.5), Vector3(w, h, absf(run) + 0.01), walk if i % 2 == 0 else _stone)
+			_box(Vector3(cx, h * 0.5 - 0.03, z0 + run * 0.5), Vector3(w - 0.02, h - 0.06, absf(run) + 0.01), _stone)
+			# a slab on every step that sticks out a little, with a pale strip along its edge
+			var out := signf(run) * 0.02
+			_box(Vector3(cx, h - 0.03, z0 + run * 0.5 - out), Vector3(w, 0.06, absf(run) + 0.02), walk)
+			_box(Vector3(cx, h - 0.02, z0 - out * 1.2 + signf(run) * 0.02), Vector3(w - 0.3, 0.044, 0.05), nosing)
 		# side stringers
 		var length := Vector2(top - foot, B.DECK - Y).length()
 		var angle := atan2(B.DECK - Y, absf(top - foot))
@@ -92,7 +99,7 @@ func _signs(cx: float) -> void:
 	for foot in [[B.SOUTH + 1.6, 0.0, "BRÜCKE"], [B.NORTH - 1.6, PI, "BRÜCKE"]]:
 		var pole := _box(Vector3(cx - 2.6, 1.5, foot[0]), Vector3(0.12, 3.0, 0.12), _steel)
 		pole.name = "SignPole"
-		var s := Shopfront.board(foot[2], BLUE, Color(1, 1, 1), 2.6, 0.8)
+		var s := Shopfront.board(foot[2], BLUE, Color(1, 1, 1), 2.6, 0.8, true)
 		s.position = Vector3(cx - 2.6, 3.0, foot[0])
 		s.rotation.y = foot[1]
 		add_child(s)

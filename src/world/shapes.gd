@@ -86,13 +86,7 @@ func box(centre: Vector3, size: Vector3, col: Color, turn := Basis.IDENTITY, bev
 					var a := Vector3(h.x * sx, (h.y - bevel) * sy, (h.z - bevel) * sz)
 					var b := Vector3((h.x - bevel) * sx, h.y * sy, (h.z - bevel) * sz)
 					var c := Vector3((h.x - bevel) * sx, (h.y - bevel) * sy, h.z * sz)
-					var tri := [a, c, b] if sx * sy * sz > 0.0 else [a, b, c]
-					var nn := Vector3(sx, sy, sz).normalized()
-					var st := _tool()
-					for p in tri:
-						st.set_color(col)
-						st.set_normal((at.basis * nn).normalized())
-						st.add_vertex(at * (p as Vector3))
+					_corner_quad([a, b, c, a], [Vector3.RIGHT * sx, Vector3.UP * sy, Vector3.BACK * sz, Vector3.RIGHT * sx], col)
 	at = keep
 	return self
 

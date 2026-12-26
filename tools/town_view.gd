@@ -3,7 +3,8 @@ extends Node3D
 ## SCENE=res://tools/town_view.tscn tools/screenshot.sh shots/town.png 4 -- --cam=x,y,z,yaw,pitch
 ## (yaw and pitch in degrees; yaw 0 looks north.) Several views in one run, one per --at time:
 ## --cam="x,y,z,yaw,pitch;x,y,z,yaw,pitch;..." With --costs it holds the first view and prints the GPU
-## time with one feature after another switched off.
+## time with one feature after another switched off. --bikes=x,z and --fleet=x,z put vehicles there,
+## --people=x,z the people.
 
 func _ready() -> void:
 	var shots := preload("res://src/util/shots.gd").new()
@@ -28,6 +29,24 @@ func _ready() -> void:
 			b.rotation.y = PI / 2
 			add_child(b)
 			b.roll(0.3 + k)
+	if Args.has("fleet"):
+		# --fleet=x,z: one of every vehicle in rows of six there, noses to the south
+		var at := Args.value("fleet").split_floats(",")
+		var models := ["sedan", "sedan-sports", "hatchback-sports", "suv", "suv-luxury", "taxi", "van", "police", "delivery", "truck", "truck-flat", "garbage-truck", "delivery-flat", "ambulance", "firetruck", "tractor", "race"]
+		for k in models.size():
+			var c := Car.new()
+			add_child(c)
+			c.setup(models[k], Vector3(at[0] + k % 6 * 3.4, 0.05, at[1] - k / 6 * 8.0), Vector3.BACK, 0.0)
+			c.set_process(false)
+	if Args.has("people"):
+		# --people=x,z: every character in two rows there
+		var at := Args.value("people").split_floats(",")
+		for k in 16:
+			var n: Node3D = Folk.child(Folk.LOOKS.keys()[k]) if k < 4 \
+				else Folk.adult("%s-%s" % ["female" if k < 10 else "male", "abcdef"[(k - 4) % 6]], k % 2)
+			n.scale = Vector3.ONE * 2.4
+			n.position = Vector3(at[0] + k % 8 * 1.4, 0.2, at[1] - k / 8 * 3.0)
+			add_child(n)
 	if Args.has("costs"):
 		await _costs(town)
 		get_tree().quit()

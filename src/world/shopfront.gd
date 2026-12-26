@@ -2,7 +2,8 @@ class_name Shopfront
 extends Node3D
 ## A small shop built onto the front of a house, from the sidewalk to the house wall: two shop windows
 ## with things to buy behind the glass, a door between them, the name on the board above, a striped
-## awning, and on the roof a big golden pretzel (the bakery) or ice-cream cone (the ice-cream parlour).
+## awning, and on the roof a big golden pretzel (the bakery), an ice-cream cone (the ice-cream parlour)
+## or a sweet in its wrapper (the candy shop).
 ## The node stands at the middle of the front on the ground; local +Z points out to the street.
 
 const W := 6.8
@@ -15,7 +16,7 @@ const GLASS_Y := [0.62, 2.45]
 var title := "LADEN"
 var stripe := Color(0.9, 0.3, 0.3)
 var wall := Color(0.95, 0.9, 0.8)
-var goods := "news"  ## "bread", "ice" or "news"
+var goods := "news"  ## "bread", "ice", "sweets" or "news"
 
 var _t := 0.0
 var _top: Node3D  ## what turns to and fro on the roof
@@ -32,6 +33,8 @@ func _ready() -> void:
 		_pretzel()
 	elif goods == "ice":
 		_ice_cone()
+	elif goods == "sweets":
+		_sweet()
 
 
 func _process(dt: float) -> void:
@@ -165,6 +168,28 @@ func _inside() -> void:
 					else:
 						s.turned([Vector2(0.05, 0.0), Vector2(0.05, 0.18), Vector2(0.018, 0.24), Vector2(0.018, 0.31), Vector2(0.0, 0.31)], kinds[(i * 3) % 7] * 0.8, 10)
 				s.at = Transform3D.IDENTITY
+		"sweets":
+			var sugar := [Color(0.90, 0.16, 0.30), Color(0.98, 0.74, 0.14), Color(0.30, 0.66, 0.26), Color(0.16, 0.48, 0.82), Color(0.95, 0.45, 0.12), Color(0.94, 0.52, 0.68), Color(0.52, 0.26, 0.60)]
+			for y in [1.17, 1.64, 2.11]:
+				for i in 15:  # big jars, each full of one kind
+					var c: Color = sugar[(i + int(y * 9.0)) % 7]
+					s.at = Transform3D(Basis.IDENTITY, Vector3(-2.75 + i * 0.393, y, -DEPTH + 0.36))
+					s.turned([Vector2(0.14, 0.0), Vector2(0.15, 0.04), Vector2(0.15, 0.22), Vector2(0.10, 0.27), Vector2(0.0, 0.27)], c, 12)
+					s.turned([Vector2(0.11, 0.27), Vector2(0.11, 0.32), Vector2(0.0, 0.33)], Color(0.80, 0.62, 0.30), 12)
+			for side in [-1.0, 1.0]:
+				for k in 3:  # heaps of sweets in bowls
+					s.at = Transform3D(Basis.IDENTITY, Vector3(side * (1.12 + k * 0.76), 0.59, -0.46))
+					s.turned([Vector2(0.12, 0.0), Vector2(0.10, 0.05), Vector2(0.28, 0.20), Vector2(0.26, 0.20), Vector2(0.0, 0.12)], Color(0.94, 0.93, 0.90), 16)
+					for i in 26:
+						var a := i * 2.4
+						var r := 0.045 * sqrt(i)
+						s.ball(Vector3(cos(a) * r, 0.30 - r * 0.42, sin(a) * r), 0.052, sugar[(i * (k + 2)) % 7], 5, 7)
+				for k in 4:  # lollipops on a stand between them
+					s.at = Transform3D(Basis.IDENTITY, Vector3(side * (1.48 + (k % 2) * 0.76), 0.59, -0.56 + (k / 2) * 0.22))
+					var high := 0.52 + 0.22 * ((k + 1) / 2 % 2)
+					s.tube(Vector3.ZERO, Vector3(0, high, 0), 0.010, 0.010, Color(0.95, 0.95, 0.92), 6)
+					s.tube(Vector3(0, high + 0.08, -0.018), Vector3(0, high + 0.08, 0.018), 0.10, 0.10, sugar[(k * 2 + (1 if side > 0 else 0)) % 7], 16)
+			s.at = Transform3D.IDENTITY
 		_:
 			var covers := [Color(0.85, 0.16, 0.14), Color(0.10, 0.36, 0.70), Color(0.97, 0.76, 0.12), Color(0.18, 0.55, 0.30), Color(0.93, 0.92, 0.88), Color(0.90, 0.45, 0.60), Color(0.25, 0.25, 0.30)]
 			for side in [-1.0, 1.0]:
@@ -331,4 +356,44 @@ func _ice_cone() -> void:
 			s.ball((scoop[1] as Vector3) + Vector3(cos(a) * 0.34, -0.19 + rng.randf_range(-0.03, 0.03), sin(a) * 0.34), rng.randf_range(0.07, 0.11), scoop[0], 6, 9)
 	s.finish("satin").box(Vector3(0.22, 2.55, -0.08), Vector3(0.22, 0.52, 0.03), dough, Basis(Vector3.BACK, -0.35))
 	s.tube(Vector3(0, 0, 0), Vector3(0, 0.3, 0), 0.10, 0.10, IRON, 12)
+	_add(s, _top)
+
+
+## A boiled sweet as big as a dog in pink and white paper, twisted shut at both ends.
+func _sweet() -> void:
+	_top = Node3D.new()
+	_top.position = Vector3(0, H + 0.1, -0.40)
+	add_child(_top)
+	var s := Shapes.new().finish("satin")
+	for x in [-0.35, 0.35]:
+		s.tube(Vector3(x, 0, 0), Vector3(x, 0.55, 0), 0.03, 0.03, IRON, 8)
+	var white := Color(0.97, 0.94, 0.90)
+	var tilt := Basis(Vector3.BACK, 0.16)
+	var middle := Vector3(0, 0.98, 0)
+	# stripes run round the body like longitudes round a globe lying on its side
+	var n := 10
+	var rings := 10
+	for i in n:
+		var c := stripe if i % 2 == 0 else white
+		for k in rings:
+			var q := []
+			for uv in [[k, i], [k + 1, i], [k + 1, i + 1], [k, i + 1]]:
+				var lat: float = PI * uv[0] / rings - PI / 2
+				var lon: float = TAU * (uv[1] + 0.55 * sin(lat)) / n
+				q.append(middle + tilt * Vector3(sin(lat) * 0.74, cos(lat) * cos(lon) * 0.52, cos(lat) * sin(lon) * 0.52))
+			s.sheet(q, ((q[0] + q[1] + q[2] + q[3]) * 0.25 - middle).normalized(), c)
+	for side in [-1.0, 1.0]:  # the twisted ends open like fans
+		s.tube(middle + tilt * Vector3(side * 0.66, 0, 0), middle + tilt * Vector3(side * 0.80, 0, 0), 0.13, 0.10, stripe, 12)
+		for i in 16:
+			var a0 := TAU * i / 16.0
+			var a1 := TAU * (i + 1) / 16.0
+			var d0 := 0.05 if i % 2 == 0 else -0.05
+			var c := stripe if i % 4 < 2 else white
+			var q := [Vector3(0.78, cos(a0) * 0.09, sin(a0) * 0.09), Vector3(1.22 + d0, cos(a0) * 0.40, sin(a0) * 0.40),
+				Vector3(1.22 - d0, cos(a1) * 0.40, sin(a1) * 0.40), Vector3(0.78, cos(a1) * 0.09, sin(a1) * 0.09)]
+			for j in 4:
+				q[j] = middle + tilt * (q[j] * Vector3(side, 1, 1))
+			var out := tilt * Vector3(-side * 0.6, cos((a0 + a1) * 0.5), sin((a0 + a1) * 0.5)).normalized()
+			s.sheet(q, out, c)
+			s.sheet(q, -out, c)
 	_add(s, _top)

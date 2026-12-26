@@ -35,18 +35,21 @@ vec3 to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 
-float detail_fade(vec2 q) {
-	vec2 fw = fwidth(q);
+float fade_out(vec2 fw) {
 	return clamp(1.5 - max(fw.x, fw.y) * 3.0, 0.0, 1.0);
 }
 
+float detail_fade(vec2 q) {
+	return fade_out(fwidth(q));
+}
+
 // 1 on a joint line of a grid of unit cells (w: half the joint's width), fading out where the
-// pattern gets too fine.
-float joints(vec2 q, vec2 w) {
-	vec2 fw = fwidth(q);
+// pattern gets too fine. fw is fwidth(q) before rows are shifted against each other: across a shift
+// it would jump and tear the line.
+float joints(vec2 q, vec2 w, vec2 fw) {
 	vec2 g = abs(fract(q + 0.5) - 0.5);
 	vec2 l = 1.0 - smoothstep(w - fw * 0.7, w + fw * 0.7, g);
-	return max(l.x, l.y) * detail_fade(q);
+	return max(l.x, l.y) * fade_out(fw);
 }
 
 // A line of half width w around d = 0, smooth at any distance.
@@ -121,10 +124,12 @@ void fragment() {
 				vec2 g = vec2(from_kerb(p + vec2(0.05, 0.0)) - e, from_kerb(p + vec2(0.0, 0.05)) - e);
 				float along = abs(g.x) > abs(g.y) ? p.y : p.x;
 				q = vec2(along / 0.17, e / 0.165);
+				vec2 fw = fwidth(q);
+				fw.x = min(fw.x, fw.y * 4.0);
 				q.x += 0.5 * step(1.0, q.y);
 				float id = hash(floor(q));
 				vec3 stone = vec3(0.50, 0.49, 0.48) * (0.78 + 0.42 * id) * (0.9 + 0.5 * v);
-				float jt = joints(q, vec2(0.09, 0.09));
+				float jt = joints(q, vec2(0.09, 0.09), fw);
 				stone = mix(stone, vec3(0.27, 0.26, 0.24), jt);
 				float in_ = 1.0 - smoothstep(0.325, 0.345, e);
 				c = mix(c, stone, in_);
@@ -155,8 +160,8 @@ void fragment() {
 	} else if (kind == 1) {
 		vec2 q = p / 0.4;
 		float id = hash(floor(q));
-		vec3 k = texture(tex, p * 0.9 + id * 7.3).rgb;
-		nm = texture(tex_n, p * 0.9 + id * 7.3).xyz * 2.0 - 1.0;
+		vec3 k = textureGrad(tex, p * 0.9 + id * 7.3, dFdx(p) * 0.9, dFdy(p) * 0.9).rgb;
+		nm = textureGrad(tex_n, p * 0.9 + id * 7.3, dFdx(p) * 0.9, dFdy(p) * 0.9).xyz * 2.0 - 1.0;
 		bump = 0.4;
 		c = mix(vec3(0.70, 0.685, 0.65), vec3(0.76, 0.75, 0.72), id) * (1.0 + 0.55 * (k.r - 0.5) + 0.22 * macro);
 		// a few slabs are newer, a few stained
@@ -165,7 +170,7 @@ void fragment() {
 		vec2 edge = min(f, 1.0 - f);
 		float near = detail_fade(q * 3.0);
 		tilt = (smoothstep(0.07, 0.02, f) - smoothstep(0.93, 0.98, f)) * -0.55 * near + (vec2(hash(floor(q) + 1.3), hash(floor(q) + 2.6)) - 0.5) * 0.035;
-		float j = joints(q, vec2(0.018));
+		float j = joints(q, vec2(0.018), fwidth(q));
 		float moss = smoothstep(0.52, 0.72, texture(cloud, p * 0.35).g);
 		c = mix(c, c * 0.93, (1.0 - smoothstep(0.02, 0.10, min(edge.x, edge.y))) * near);
 		c = mix(c, mix(vec3(0.42, 0.39, 0.34), vec3(0.34, 0.42, 0.20), moss), j * 0.85);
@@ -192,20 +197,27 @@ void fragment() {
 		nm = texture(tex_n, s * 0.9).xyz * 2.0 - 1.0;
 		bump = 0.4;
 		float along = an.x > an.z || (flat_ && UV2.x > 0.5) ? wpos.z : wpos.x;
-		c = vec3(0.73, 0.725, 0.705) * (1.0 + 0.6 * (k.r - 0.5) + 0.2 * macro);
+		c = vec3(0.66, 0.655, 0.645) * (1.0 + 0.6 * (k.r - 0.5) + 0.2 * macro);
 		if (!flat_) c *= mix(0.72, 1.0, smoothstep(0.0, 0.12, wpos.y));
+		// a metre long each, a dark joint between them
+		float kq = along + 0.37;
+		c *= 0.92 + 0.12 * hash(vec2(floor(kq), 5.0));
+		float kj = abs(fract(kq + 0.5) - 0.5);
+		float kf = fwidth(along);
+		c = mix(c, vec3(0.40, 0.38, 0.34), (1.0 - smoothstep(0.006 - kf * 0.7, 0.006 + kf * 0.7, kj)) * clamp(1.5 - kf * 6.0, 0.0, 1.0) * 0.8);
 	} else if (kind == 4) {
 		vec2 q = p / vec2(0.5, 0.25);
+		vec2 fw = fwidth(q);
 		q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
 		float id = hash(floor(q));
-		vec3 k = texture(tex, p * 0.9 + id * 3.1).rgb;
-		nm = texture(tex_n, p * 0.9 + id * 3.1).xyz * 2.0 - 1.0;
+		vec3 k = textureGrad(tex, p * 0.9 + id * 3.1, dFdx(p) * 0.9, dFdy(p) * 0.9).rgb;
+		nm = textureGrad(tex_n, p * 0.9 + id * 3.1, dFdx(p) * 0.9, dFdy(p) * 0.9).xyz * 2.0 - 1.0;
 		bump = 0.4;
 		c = mix(vec3(0.71, 0.54, 0.45), vec3(0.72, 0.66, 0.59), step(0.6, id)) * (0.88 + 0.2 * fract(id * 7.7)) * (1.0 + 0.55 * (k.r - 0.5) + 0.3 * macro);
 		vec2 f = fract(q);
-		tilt = (smoothstep(0.08, 0.02, f) - smoothstep(0.92, 0.98, f)) * -0.5 * detail_fade(q * 3.0);
+		tilt = (smoothstep(0.08, 0.02, f) - smoothstep(0.92, 0.98, f)) * -0.5 * fade_out(fw * 3.0);
 		// far away, where the joints are too fine to draw, only their average darkens it
-		c = mix(c, vec3(0.44, 0.38, 0.33), max(joints(q, vec2(0.02, 0.04)), (1.0 - detail_fade(q)) * 0.07) * 0.8);
+		c = mix(c, vec3(0.44, 0.38, 0.33), max(joints(q, vec2(0.02, 0.04), fw), (1.0 - fade_out(fw)) * 0.07) * 0.8);
 	} else if (kind == 5) {
 		vec2 u = flat_ ? p : s;
 		vec3 k = texture(tex, u * 0.8).rgb;
@@ -251,14 +263,14 @@ void fragment() {
 		float u = mix(f.x, f.y, turn);
 		vec2 brick = cell * 2.0 + vec2(step(0.5, u), turn * 3.0);
 		float id = hash(brick);
-		vec3 k = texture(tex, p * 0.9 + id * 3.1).rgb;
-		nm = texture(tex_n, p * 0.9 + id * 3.1).xyz * 2.0 - 1.0;
+		vec3 k = textureGrad(tex, p * 0.9 + id * 3.1, dFdx(p) * 0.9, dFdy(p) * 0.9).rgb;
+		nm = textureGrad(tex_n, p * 0.9 + id * 3.1, dFdx(p) * 0.9, dFdy(p) * 0.9).xyz * 2.0 - 1.0;
 		bump = 0.4;
 		c = id < 0.45 ? vec3(0.66, 0.45, 0.36) : (id < 0.8 ? vec3(0.72, 0.60, 0.47) : vec3(0.63, 0.59, 0.55));
 		c *= (0.90 + 0.18 * hash(brick + 7.1)) * (1.0 + 0.55 * (k.r - 0.5) + 0.3 * macro);
-		float split = line(u - 0.5, 0.025) * detail_fade(q);
+		float split = (1.0 - smoothstep(0.02, 0.03 + max(fwidth(q).x, fwidth(q).y) * 0.7, abs(u - 0.5))) * detail_fade(q);
 		tilt = (smoothstep(0.07, 0.02, f) - smoothstep(0.93, 0.98, f)) * -0.45 * detail_fade(q * 3.0);
-		c = mix(c, vec3(0.40, 0.33, 0.27), max(joints(q, vec2(0.025)), split) * 0.8);
+		c = mix(c, vec3(0.40, 0.33, 0.27), max(joints(q, vec2(0.025), fwidth(q)), split) * 0.8);
 	} else if (kind == 8) {
 		vec3 k = texture(tex, p * 1.1).rgb;
 		c = vec3(0.90, 0.90, 0.87) * (1.0 + 0.6 * (k.r - 0.5));

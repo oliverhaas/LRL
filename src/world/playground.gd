@@ -230,7 +230,7 @@ func _sandbox(at: Vector3) -> void:
 
 
 func _friend() -> void:
-	var n: Node3D = load("res://assets/kenney/characters/character-male-b.glb").instantiate()
+	var n: Node3D = Folk.child("mats")
 	n.scale = Vector3.ONE * 1.9
 	n.position = Vector3(GATE_X + 2.2, Y, R.end.y - 1.6)
 	n.rotation.y = 0.0

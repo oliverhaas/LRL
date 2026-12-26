@@ -6,7 +6,8 @@ extends Node3D
 
 const CELL := 40.0
 const FAR := 48.0  ## from here on a cell shows the simple plants
-const SHRUB_FAR := 26.0
+const SHRUB_CELL := 20.0
+const SHRUB_FAR := 32.0
 ## Kinds: height, clear trunk, trunk radius, crown (centre height, radius, half height), number of
 ## puffs and their size, cards per puff and their size, atlas cell, colours in shade and in light.
 const KINDS := {
@@ -26,9 +27,11 @@ const KINDS := {
 		"dark": Color(0.04, 0.11, 0.06), "light": Color(0.21, 0.37, 0.18)},
 	"hecke": {"h": 1.0, "clear": 0.0, "slab": true, "cards": 100, "size": 0.32, "cell": 0,
 		"dark": Color(0.05, 0.12, 0.03), "light": Color(0.36, 0.53, 0.17)},
+	"heckenende": {"h": 1.0, "clear": 0.0, "slab": true, "end": true, "cards": 42, "size": 0.32, "cell": 0,
+		"dark": Color(0.05, 0.12, 0.03), "light": Color(0.36, 0.53, 0.17)},
 	"busch": {"h": 1.3, "clear": 0.0, "r": 0.0, "mid": 0.55, "rx": 0.62, "ry": 0.5, "puffs": 8, "pr": 0.42,
 		"cards": 13, "size": 0.5, "cell": 0, "dark": Color(0.08, 0.17, 0.05), "light": Color(0.40, 0.57, 0.20)},
-	"hortensie": {"h": 1.2, "clear": 0.0, "r": 0.0, "mid": 0.45, "rx": 0.62, "ry": 0.42, "puffs": 8, "pr": 0.38,
+	"hortensie": {"h": 1.2, "clear": 0.0, "r": 0.0, "mid": 0.45, "rx": 0.62, "ry": 0.42, "puffs": 11, "pr": 0.4,
 		"cards": 13, "size": 0.47, "cell": 1, "heads": 15, "dark": Color(0.08, 0.18, 0.06), "light": Color(0.36, 0.55, 0.20)},
 	"blumen": {"h": 0.5, "clear": 0.0, "r": 0.0, "mid": 0.12, "rx": 0.42, "ry": 0.14, "puffs": 7, "pr": 0.17,
 		"cards": 10, "size": 0.25, "cell": 1, "heads": 20, "dark": Color(0.10, 0.20, 0.06), "light": Color(0.42, 0.60, 0.22)},
@@ -55,9 +58,15 @@ func add_stretched(kind: String, at: Transform3D, backdrop := false) -> void:
 	var variants := VARIANTS if not backdrop else 1
 	var key := "%s/%d/%d" % [kind, absi(hash(at.origin.snapped(Vector3.ONE * 0.1))) % variants, int(backdrop)]
 	var cells: Dictionary = _plants.get_or_add(key, {})
-	var size := CELL if not backdrop else CELL * 8.0
+	var size := _cell_size(kind, backdrop)
 	var cell := Vector2i(floori(at.origin.x / size), floori(at.origin.z / size))
 	(cells.get_or_add(cell, []) as Array).append(at)
+
+
+static func _cell_size(kind: String, backdrop: bool) -> float:
+	if backdrop:
+		return CELL * 8.0
+	return SHRUB_CELL if KINDS[kind].clear == 0.0 else CELL
 
 
 func flush() -> void:
@@ -67,10 +76,11 @@ func flush() -> void:
 		var backdrop := key.get_slice("/", 2) == "1"
 		var shrub: bool = KINDS[kind].clear == 0.0
 		var far := SHRUB_FAR if shrub else FAR
-		var size := CELL if not backdrop else CELL * 8.0
+		var size := _cell_size(kind, backdrop)
 		for cell: Vector2i in _plants[key]:
 			var list: Array = _plants[key][cell]
 			var middle := Vector3((cell.x + 0.5) * size, 0, (cell.y + 0.5) * size)
+			# no margins on the ranges: between them neither detail would be drawn
 			# near plants throw the shadow of the simple ones, which costs far less and looks the same
 			for detail in ([Detail.NEAR, Detail.FAR, SHADOW] if not backdrop else [Detail.HILL]):
 				var mm := MultiMesh.new()
@@ -88,10 +98,8 @@ func flush() -> void:
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if detail == SHADOW \
 						else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					mmi.visibility_range_end = far
-					mmi.visibility_range_end_margin = 2.0
 				elif detail == Detail.FAR:
 					mmi.visibility_range_begin = far
-					mmi.visibility_range_begin_margin = 2.0
 				if detail == Detail.HILL or shrub and detail == Detail.FAR:
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(mmi)
@@ -236,7 +244,7 @@ static func _grow_crown(k: Dictionary, rng: RandomNumberGenerator, detail: int, 
 		var r := sqrt(1.0 - y * y)
 		var a := turn + i * 2.39996
 		var dir := (Vector3(cos(a) * r, y, sin(a) * r) + Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.5) * 0.5).normalized()
-		var deep := rng.randf_range(0.62, 0.86)
+		var deep := rng.randf_range(0.62, 0.86) if k.r > 0.0 else rng.randf_range(0.5, 0.8)
 		# crowns are fuller above and flatter below
 		var at: Vector3 = mid + lean + dir * radii * deep * (Vector3(1, 0.86, 1) if dir.y < 0.0 else Vector3.ONE)
 		var pr: float = k.pr * rng.randf_range(0.78, 1.2)
@@ -255,6 +263,8 @@ static func _grow_crown(k: Dictionary, rng: RandomNumberGenerator, detail: int, 
 			var rel: float = ((p - mid - lean) / radii).length()
 			var shade := smoothstep(0.25, 1.05, rel) * (0.62 + 0.38 * smoothstep(-0.9, 0.7, out.y))
 			shade *= 0.74 + 0.26 * smoothstep(-1.0, 0.8, (p.y - mid.y) / radii.y)
+			if k.r == 0.0:
+				shade = maxf(shade, 0.42)  # small plants are never dark inside
 			var round: Vector3 = (out * 0.65 + (p - mid - lean).normalized() * 0.6).normalized()
 			var sway: float = clampf(rel, 0.0, 1.0)
 			leaves.card(p, face, round, at, size * rng.randf_range(0.8, 1.2), rng.randf() * TAU, k.cell, shade, sway, rng.randf())
@@ -301,15 +311,18 @@ static func _grow_cone(k: Dictionary, rng: RandomNumberGenerator, detail: int, w
 
 
 ## The leafy skin of a metre of trimmed hedge: a unit box standing on y = 0, X along it. Its inside
-## is a box with a leaf pattern (Town.hedge).
+## is a box with a leaf pattern (Town.hedge). "end" is the skin of its short side, X across it.
 static func _grow_hedge(k: Dictionary, rng: RandomNumberGenerator, detail: int, leaves: Part) -> void:
-	var count: int = [k.cards, k.cards / 5, 6][detail]
+	var count: int = [k.cards, k.cards / 3, 6][detail]
 	for i in count:
 		var u := rng.randf() - 0.5
 		var w := rng.randf()
 		var p: Vector3
 		var out: Vector3
-		if i % 3 == 0:
+		if k.has("end"):
+			p = Vector3(u, 0.06 + 0.94 * sqrt(w), 0.0)
+			out = Vector3.BACK
+		elif i % 3 == 0:
 			p = Vector3(u, 1.0, w - 0.5)
 			out = Vector3.UP
 		else:
@@ -320,7 +333,7 @@ static func _grow_hedge(k: Dictionary, rng: RandomNumberGenerator, detail: int, 
 		out = (out + Vector3(0, 0.8 * edge, signf(p.z) * 0.8 * edge)).normalized()
 		p -= out * 0.05
 		var face := (out + Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.5) * 1.1).normalized()
-		leaves.card(p, face, out, p - out * 0.2, k.size * rng.randf_range(0.8, 1.25) * [1.0, 1.7, 2.2][detail], rng.randf() * TAU,
+		leaves.card(p, face, out, p - out * 0.2, k.size * rng.randf_range(0.8, 1.25) * [1.0, 1.5, 2.2][detail], rng.randf() * TAU,
 			k.cell, lerpf(0.45, 0.95, p.y) * rng.randf_range(0.8, 1.05), 0.25, rng.randf())
 
 

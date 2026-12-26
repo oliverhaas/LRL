@@ -44,7 +44,7 @@ func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vect
 		road: Road, across: Vector3, big := false) -> void:
 	clear()
 	_impact = player.position
-	body = load("res://assets/kenney/characters/character-female-d.glb").instantiate()
+	body = Folk.child("kind")
 	body.scale = Vector3.ONE * BODY_SCALE
 	add_child(body)
 	body.global_position = player.position
@@ -217,7 +217,10 @@ func _update_words() -> void:
 	var size := view.y / 1080.0 * (1.0 + 0.25 * sin(grow * PI))
 	_words.modulate.a = grow
 	_words.scale = Vector2.ONE * size * maxf(grow, 0.01)
+	# above every point of the arrow's head, from wherever the camera looks
 	var at := cam.unproject_position(tip)
+	for q in [Vector3(0, 0, -2.4), Vector3(1.4, 0, -0.5), Vector3(-1.4, 0, -0.5)]:
+		at.y = minf(at.y, cam.unproject_position(marker.global_transform * q).y - 14.0 * size)
 	_words.position = Vector2(clampf(at.x, view.x * 0.22, view.x * 0.78), clampf(at.y, view.y * 0.25, view.y * 0.95))
 
 

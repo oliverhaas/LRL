@@ -191,11 +191,17 @@ func _flush() -> void:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = mi.mesh
+			var vehicle: bool = path.begins_with(CARS)
+			mm.use_colors = vehicle
+			mm.use_custom_data = vehicle
 			mm.instance_count = list.size()
 			for i in list.size():
 				mm.set_instance_transform(i, list[i] * local)
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
+			if vehicle:
+				var seeds: Array = list.map(func(t: Transform3D) -> int: return hash(t.origin.round()))
+				Bodywork.dress_many(mmi, mi, path.get_file().get_basename(), seeds)
 			add_child(mmi)
 		scene.free()
 	for mesh: Mesh in _placed:
@@ -595,6 +601,9 @@ func hedge(foot: Vector3, size: Vector3, yaw := 0.0) -> void:
 	for i in n:
 		var at := foot + turn * Vector3(size.x * ((i + 0.5) / n - 0.5), 0, 0)
 		_plants.add_stretched("hecke", Transform3D(turn * Basis.from_scale(Vector3(size.x / n, size.y, size.z)), at))
+	for side: float in [-1.0, 1.0]:
+		var out := turn * Basis(Vector3.UP, side * PI / 2) * Basis.from_scale(Vector3(size.z, size.y, 1.0))
+		_plants.add_stretched("heckenende", Transform3D(out, foot + turn * Vector3(size.x * 0.5 * side, 0, 0)))
 
 
 ## A round tub of flowers, `size` metres across.
@@ -675,15 +684,77 @@ func _home(e: Dictionary, sc: float) -> void:
 	var door: Vector3 = map.spots.zuhause.door
 	var inward := -(e.out as Vector3)
 	var gate := door + inward * 0.6
-	# a little path to the front door and a sign over the gate
-	box(1, gate + inward * 2.4 + Vector3(0, 0.02, 0), Vector3(1.4, 0.03, 4.6), facing_yaw(e.out))
-	var sign := Shopfront.board("ZUHAUSE", Color(1.0, 0.97, 0.9), Color(0.85, 0.25, 0.35), 2.2, 0.55)
-	add_child(sign)
-	sign.position = gate + Vector3(0, 2.2, 0)
-	sign.rotation.y = facing_yaw(e.out) + PI
+	_garden_path(e, gate, n)
+	_gate(gate, facing_yaw(e.out) + PI, "ZUHAUSE", Color(0.85, 0.25, 0.35))
+
+
+## A wooden arch over a garden gate with a name on it: turned posts, a curved beam and a painted
+## board below it.
+func _gate(at: Vector3, yaw: float, text: String, colour: Color) -> void:
+	var s := Shapes.new().finish("satin")
+	var white := Color(0.93, 0.92, 0.88)
 	for side in [-1.0, 1.0]:
-		var post: Vector3 = gate + (e.out as Vector3).cross(Vector3.UP) * side * 1.0
-		box(7, post + Vector3(0, 1.1, 0), Vector3(0.14, 2.2, 0.14))
+		var x: float = side * 1.0
+		s.box(Vector3(x, 0.09, 0), Vector3(0.20, 0.18, 0.20), Color(0.62, 0.60, 0.57), Basis.IDENTITY, 0.015)
+		s.box(Vector3(x, 1.20, 0), Vector3(0.12, 2.08, 0.12), white, Basis.IDENTITY, 0.012)
+		s.box(Vector3(x, 1.96, 0), Vector3(0.17, 0.05, 0.17), white, Basis.IDENTITY, 0.012)
+	# the beam is an arc of planks
+	var n := 14
+	var last := Vector3.INF
+	for i in n + 1:
+		var t := float(i) / n * 2.0 - 1.0
+		var p := Vector3(t * 1.16, 2.60 - 0.34 * t * t, 0)
+		if last != Vector3.INF:
+			var d := p - last
+			s.box((p + last) * 0.5, Vector3(d.length() + 0.015, 0.10, 0.17), white, Basis(Vector3.BACK, atan2(d.y, d.x)), 0.01)
+		last = p
+	var w := 0.26 * text.length() + 0.24
+	s.box(Vector3(0, 2.19, 0), Vector3(w, 0.42, 0.05), colour, Basis.IDENTITY, 0.02)
+	s.box(Vector3(0, 2.19, 0), Vector3(w - 0.07, 0.35, 0.062), Color(0.97, 0.94, 0.86), Basis.IDENTITY, 0.01)
+	s.box(Vector3(0, 2.02, 0), Vector3(2.0, 0.05, 0.04), white)
+	s.finish("metal")
+	for side in [-1.0, 1.0]:
+		var x: float = side * (w * 0.5 - 0.12)
+		s.tube(Vector3(x, 2.38, 0), Vector3(x, 2.58 - 0.34 * x * x, 0), 0.010, 0.010, Color(0.25, 0.25, 0.27), 6)
+	var root := Node3D.new()
+	root.position = at
+	root.rotation.y = yaw
+	var mi := MeshInstance3D.new()
+	mi.mesh = s.commit()
+	root.add_child(mi)
+	for side in [1.0, -1.0]:
+		var label := Label3D.new()
+		label.text = text
+		label.font = preload("res://src/ui/fonts.gd").bold()
+		label.font_size = 120
+		label.pixel_size = 0.0029
+		label.outline_size = 0
+		label.shaded = true
+		label.double_sided = false
+		label.modulate = colour
+		label.position = Vector3(0, 2.19, 0.036 * side)
+		label.rotation.y = 0.0 if side > 0.0 else PI
+		root.add_child(label)
+	add_child(root)
+
+
+## Slabs from the sidewalk through the gate to the front door of the house, round the corner when the
+## door is not opposite the gate. The front lawn stays off them.
+func _garden_path(e: Dictionary, gate: Vector3, house: Node3D) -> void:
+	var inward := -(e.out as Vector3)
+	var side := inward.cross(Vector3.UP)
+	var start := -absf((gate - _edge_point(e, 0.0, e.line)).dot(inward)) - 0.05
+	var to := Vector3(0, 0, 0)
+	var at := Facades.door(house) if house else Vector3.INF
+	var deep := 4.7
+	if at != Vector3.INF:
+		to = at - gate
+		deep = to.dot(inward) + 0.1
+	var aside := to.dot(side)
+	var y := Vector3(0, Y + 0.02 - gate.y, 0)
+	box(1, gate + inward * (start + deep) * 0.5 + y, Vector3(1.4, 0.03, deep - start), facing_yaw(e.out))
+	if absf(aside) > 0.25:
+		box(1, gate + inward * (deep - 0.7) + side * aside * 0.5 + y + Vector3(0, 0.002, 0), Vector3(absf(aside) + 1.4, 0.03, 1.4), facing_yaw(e.out))
 
 
 func _bakery(e: Dictionary, sc: float) -> void:
@@ -744,14 +815,8 @@ func _oma(e: Dictionary, sc: float) -> void:
 	var door: Vector3 = map.spots.oma.door
 	var inward := -(e.out as Vector3)
 	var gate := door + inward * 0.6
-	box(1, gate + inward * 2.4 + Vector3(0, 0.02, 0), Vector3(1.4, 0.03, 4.6), facing_yaw(e.out))
-	var sign := Shopfront.board("OMA", Color(1.0, 0.97, 0.9), Color(0.75, 0.3, 0.5), 1.4, 0.55)
-	add_child(sign)
-	sign.position = gate + Vector3(0, 2.2, 0)
-	sign.rotation.y = facing_yaw(e.out) + PI
-	for side in [-1.0, 1.0]:
-		var post: Vector3 = gate + (e.out as Vector3).cross(Vector3.UP) * side * 1.0
-		box(7, post + Vector3(0, 1.1, 0), Vector3(0.14, 2.2, 0.14))
+	_garden_path(e, gate, n)
+	_gate(gate, facing_yaw(e.out) + PI, "OMA", Color(0.75, 0.3, 0.5))
 	# flowers along the fence
 	for k in 6:
 		var f := gate + (e.out as Vector3).cross(Vector3.UP) * (k - 2.5) * 1.6 + inward * 0.9
@@ -766,28 +831,25 @@ func _paul(e: Dictionary, s1: float) -> void:
 	var drive: Vector3 = TownMap.DRIVEWAY.at
 	var inward := -(e.out as Vector3)
 	var s0: float = drive.z + TownMap.DRIVEWAY_W * 0.5 + 0.6
+	var n: Node3D
 	for model in ["e", "h", "b", "a"]:
-		var n := _house(e, (s0 + s1) * 0.5, s1 - s0, model)
+		n = _house(e, (s0 + s1) * 0.5, s1 - s0, model)
 		if n:
 			Facades.paint_with(n, Color(0.72, 0.9, 0.82), Color(0.32, 0.42, 0.62))
 			break
 	box(7, drive + Vector3(0, 0.02, 0) + inward * 3.5, Vector3(TownMap.DRIVEWAY_W, 0.03, 7.0), PI / 2)
 	var door: Vector3 = map.spots.paul.door
 	var gate := door + inward * 0.6
-	box(1, gate + inward * 2.4 + Vector3(0, 0.02, 0), Vector3(1.4, 0.03, 4.6), facing_yaw(e.out))
-	var sign := Shopfront.board("PAUL", Color(1.0, 0.97, 0.9), Color(0.25, 0.5, 0.8), 1.6, 0.55)
-	add_child(sign)
-	sign.position = gate + Vector3(0, 2.2, 0)
-	sign.rotation.y = facing_yaw(e.out) + PI
+	_garden_path(e, gate, n)
+	_gate(gate, facing_yaw(e.out) + PI, "PAUL", Color(0.25, 0.5, 0.8))
 	var side_axis := (e.out as Vector3).cross(Vector3.UP)
 	var colours := [Color(0.95, 0.25, 0.3), Color(1.0, 0.8, 0.2), Color(0.3, 0.55, 0.95), Color(0.5, 0.8, 0.35)]
 	for side in [-1.0, 1.0]:
 		var post: Vector3 = gate + side_axis * side * 1.0
-		box(7, post + Vector3(0, 1.1, 0), Vector3(0.14, 2.2, 0.14))
 		for k in 2:
 			_balloon(post + Vector3(0, 2.2, 0), side_axis * side * (0.25 + k * 0.35) + Vector3(0, 0.9 + k * 0.35, 0),
 				colours[(k + (2 if side > 0 else 0)) % colours.size()])
-	var paul: Node3D = load("res://assets/kenney/characters/character-male-d.glb").instantiate()
+	var paul: Node3D = Folk.child("paul")
 	paul.scale = Vector3.ONE * 1.9
 	paul.position = gate + inward * 1.4 + Vector3(0, 0, 0)
 	paul.rotation.y = facing_yaw(e.out) + PI
@@ -971,13 +1033,13 @@ func _square(b: Dictionary) -> void:
 	var door: Vector3 = map.spots.bonbons.door
 	candy.position = Vector3(door.x, Y, TownMap.SHOP_FRONT)
 	add_child(candy)
-	var signs := {"building-b": "EIS", "building-e": "SPIELZEUG", "building-h": "APOTHEKE", "building-j": "BÜCHER"}
+	var signs := {"building-b": "OPTIK", "building-e": "SPIELZEUG", "building-h": "APOTHEKE", "building-j": "BÜCHER"}
 	var x := -150.0
 	var last := ""
 	var i := 0
 	while x < 150.0:
-		if x + 9.0 > door.x - 2.6 and x < door.x + 7.2:
-			x = door.x + 7.4
+		if x + 9.0 > door.x - 3.8 and x < door.x + 6.4:
+			x = door.x + 6.5
 			continue
 		var pick: String = SHOPS[_rng.randi() % SHOPS.size()]
 		if pick == last:
@@ -985,12 +1047,13 @@ func _square(b: Dictionary) -> void:
 		last = pick
 		var n := piece(CITY + pick + ".glb", Vector3.ZERO, 10.0, PI)
 		var aabb := mesh_aabb(n)
-		if x + aabb.size.x > door.x - 2.6 and x < door.x + 7.2:
+		if x + aabb.size.x > door.x - 3.8 and x < door.x + 6.4:
 			n.queue_free()
-			x = door.x + 7.4
+			x = door.x + 6.5
 			continue
 		n.position = Vector3(x - aabb.position.x, Y, TownMap.SHOP_FRONT - aabb.end.z)
 		Facades.paint(n, int(x * 17.0) + 5, true)
+		Facades.stock(n)
 		if signs.has(pick) and absf(x) < 90.0 and i % 2 == 0:
 			var s := Shopfront.board(signs[pick], Color(1, 0.98, 0.92), Color(0.2, 0.45, 0.8), 4.0, 0.9)
 			add_child(s)

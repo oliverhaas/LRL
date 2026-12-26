@@ -14,7 +14,8 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   `--traffic=0` empties the streets.
 - The town without the game: `SCENE=res://tools/town_view.tscn tools/screenshot.sh OUT 5 --
   --cam=x,y,z,yawdeg,pitchdeg` (pitch -89.5 for straight down, -90 renders nothing); `--bikes=x,z`
-  puts a town bike and a racing bike there. Several views in one run: `--cam="a;b;c"` (OUT_1, OUT_2,
+  puts a town bike and a racing bike there,
+  `--fleet=x,z` every vehicle, `--people=x,z` everybody. Several views in one run: `--cam="a;b;c"` (OUT_1, OUT_2,
   ...). `--costs` holds the first view and prints the GPU time of each part of the town.
 - Every game run started by an agent is muted (`--audio-driver Dummy`, `--mute`); the user works on
   this machine.
@@ -50,6 +51,12 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   keeps a place bare). `shapes.gd` builds bevelled boxes, tubes and turned shapes into one mesh;
   `fences.gd`, `furniture.gd`, `shopfront.gd`, `playground.gd`, `beacon.gd` and `fountain_jets.gd`
   use it. `countryside.gd` is what lies beyond the town, `sky.gd` the sky, light and clouds.
+  `bodywork.gd` (`Bodywork.dress`, vehicle.gdshader) paints the Kenney vehicles: palette cells say what
+  is glass, tyre or paint, number plates come from `plates.png`. `folk.gd` does the same for people
+  (folk.gdshader draws the faces, which blink): `Folk.child("kind"|"paul"|"mats"|"emma")` has clothes
+  of its own (`LOOKS`), `Folk.adult(model, variant)` other colours per variant; never load a
+  character's .glb directly. `Facades.stock(n)` puts goods behind shop windows. `_gate()` is the
+  arch with a name at home, Oma's and Paul's, `_garden_path()` leads from it to the door.
   `Signs.street_names` and `Signs.posters` make the name signs and the column's posters.
 - Textures in `assets/textures/` are made by `tools/make_textures.py`, the clouds by
   `tools/make_sky.gd`. Nothing there is downloaded.

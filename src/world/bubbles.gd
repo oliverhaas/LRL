@@ -52,7 +52,7 @@ func _ready() -> void:
 	_mesh = SphereMesh.new()
 	_mesh.radial_segments = 16
 	_mesh.rings = 8
-	_emma = load("res://assets/kenney/characters/character-female-e.glb").instantiate()
+	_emma = Folk.child("emma")
 	_emma.scale = Vector3.ONE * 1.9
 	_emma.position = spot
 	_emma.rotation.y = 0.0

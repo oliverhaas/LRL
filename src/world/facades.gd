@@ -30,6 +30,12 @@ static func paint(n: Node3D, seed: int, grey_walls := false) -> void:
 	paint_with(n, wall, roof, grey_walls)
 
 
+## Puts goods behind the ground floor's windows (the shops round the square).
+static func stock(n: Node3D) -> void:
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).set_instance_shader_parameter("shelves", 1.0)
+
+
 static func paint_with(n: Node3D, wall: Color, roof: Color, grey_walls := false) -> void:
 	var pick := absi(hash(wall.to_html() + roof.to_html() + str(n.position.round())))
 	var trim: Color = TRIMS[pick % TRIMS.size()]

@@ -4,9 +4,9 @@ extends Node3D
 ## They step aside for the child and stop when there is no room to pass, and they wait where
 ## `halt` says so (in front of a car backing out).
 
-const MODELS := ["character-female-a", "character-female-b", "character-female-c", "character-female-e",
-	"character-female-f", "character-male-a", "character-male-b", "character-male-c", "character-male-d",
-	"character-male-e", "character-male-f"]
+const MODELS := ["female-a", "female-b", "female-c", "female-e",
+	"female-f", "male-a", "male-b", "male-c", "male-d",
+	"male-e", "male-f"]
 const SCALE := 2.5
 const COUNT := 22
 const CLEAR := 1.1  ## they pass the child this far to the side
@@ -31,7 +31,7 @@ func _ready() -> void:
 	var ways := map.walkways()
 	for i in COUNT:
 		var way: Array = ways[(i * 7) % ways.size()]
-		var n: Node3D = load("res://assets/kenney/characters/%s.glb" % MODELS[i % MODELS.size()]).instantiate()
+		var n: Node3D = Folk.adult(MODELS[i % MODELS.size()], i / MODELS.size())
 		n.scale = Vector3.ONE * SCALE
 		add_child(n)
 		var w := {"node": n, "a": way[0], "b": way[1], "t": rng.randf(), "dir": 1.0 if rng.randf() < 0.5 else -1.0,

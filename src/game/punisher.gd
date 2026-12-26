@@ -264,6 +264,8 @@ func _model(e: Dictionary, path: String) -> Node3D:
 	if path == "snail":
 		return Oddities.snail()
 	var model: Node3D = load(path).instantiate()
+	if path.begins_with(CARS):
+		Bodywork.dress(model, path.get_file().get_basename(), randi())
 	model.scale = Vector3.ONE * e.scale
 	model.rotation.y = deg_to_rad(e.get("yaw", 0.0))
 	return model

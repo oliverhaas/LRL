@@ -64,6 +64,7 @@ func setup(model: String, pos: Vector3, facing: Vector3, cruise_speed: float, sc
 	var m: Node3D = load("res://assets/kenney/cars/%s.glb" % model).instantiate()
 	m.scale = Vector3.ONE * scale_by
 	add_child(m)
+	Bodywork.dress(m, model, get_instance_id())
 	_add_blinkers(global_transform.affine_inverse() * Town.mesh_aabb(m))  # before it turns
 	position = pos
 	heading = facing.normalized()

@@ -3,8 +3,8 @@ extends Node3D
 ## A bicycle with a rider, built from simple shapes, facing +Z like the cars. The wheels turn and the
 ## legs pedal as far as it moves forward. A racer rides a racing bike, crouched low, with a helmet.
 
-const RIDERS := ["character-female-a", "character-female-b", "character-female-c", "character-female-e",
-	"character-male-a", "character-male-b", "character-male-c", "character-male-e", "character-male-f"]
+const RIDERS := ["female-a", "female-b", "female-c", "female-e",
+	"male-a", "male-b", "male-c", "male-e", "male-f"]
 const FRAMES := [Color(0.85, 0.15, 0.15), Color(0.15, 0.4, 0.85), Color(0.2, 0.65, 0.3), Color(0.95, 0.75, 0.1),
 	Color(0.95, 0.95, 0.95), Color(0.15, 0.15, 0.18), Color(0.95, 0.45, 0.7), Color(0.1, 0.7, 0.75)]
 const WHEEL_R := 0.32
@@ -109,7 +109,7 @@ func roll(dist: float) -> void:
 
 func _rider() -> void:
 	var model: String = RIDERS[_rng.randi() % RIDERS.size()]
-	var n: Node3D = load("res://assets/kenney/characters/%s.glb" % model).instantiate()
+	var n: Node3D = Folk.adult(model, _rng.randi() % 3)
 	n.scale = Vector3.ONE * RIDER_SCALE
 	# the hips (0.176 up and 0.029 back in the model) on the saddle, leaning toward the handlebar
 	var lean := 0.45 if racer else 0.15

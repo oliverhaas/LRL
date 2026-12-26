@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as nd
 
 OUT = Path(__file__).resolve().parent.parent / "assets" / "textures"
@@ -249,7 +249,30 @@ def bark():
     save("bark_n", normal_map(nd.gaussian_filter(h, 1.0, mode="wrap"), 4.0))
 
 
-ALL = {f.__name__: f for f in (asphalt, concrete, grass, gravel, hedge, leaves, bark)}
+def plates():
+    """Number plates below each other. LRL is no real German district: links, rechts, links."""
+    k, w, h = 4, 256, 128
+    img = Image.new("RGB", (w * k, h * k * 8), (24, 24, 26))
+    d = ImageDraw.Draw(img)
+    font = ImageFont.truetype(str(OUT.parent / "fonts" / "Fredoka.ttf"), 68 * k)
+    font.set_variation_by_axes([600, 85])
+    for i, text in enumerate(["LRL 12", "LRL 30", "LRL 7", "LRL 88", "LRL 61", "LRL 23", "LRL 19", "LRL 42"]):
+        y = i * h * k
+        box = [6 * k, y + 8 * k, (w - 6) * k, y + (h - 8) * k]
+        d.rounded_rectangle(box, 12 * k, fill=(243, 242, 236))
+        d.rounded_rectangle([box[0], box[1], 40 * k, box[3]], 12 * k, fill=(29, 79, 180))
+        d.rectangle([28 * k, box[1], 40 * k, box[3]], fill=(29, 79, 180))
+        small = font.font_variant(size=26 * k)
+        small.set_variation_by_axes([600, 85])
+        d.text((23 * k, y + 94 * k), "D", font=small, fill=(255, 255, 255), anchor="mm")
+        for a in range(10):
+            x, z = 23 * k + 10 * k * np.sin(a * np.pi / 5), y + 44 * k + 10 * k * np.cos(a * np.pi / 5)
+            d.ellipse([x - 1.8 * k, z - 1.8 * k, x + 1.8 * k, z + 1.8 * k], fill=(255, 214, 60))
+        d.text((146 * k, y + 64 * k), text, font=font, fill=(28, 28, 32), anchor="mm")
+    img.resize((w, h * 8), Image.LANCZOS).save(OUT / "plates.png")
+
+
+ALL = {f.__name__: f for f in (asphalt, concrete, grass, gravel, hedge, leaves, bark, plates)}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
