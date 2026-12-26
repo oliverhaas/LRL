@@ -174,6 +174,9 @@ func _init() -> void:
 		"park": {"door": Vector3(GATE_X, SIDEWALK_Y, south_door), "yaw": 0.0},
 		"teich": {"door": Vector3(POND.x, SIDEWALK_Y, POND.y - POND.z - 1.0), "yaw": 0.0},
 	}
+	for side in [-1.0, 1.0]:
+		# the crayons at the school's gate
+		circles.append(Vector3(spots.schule.door.x + side * School.HALF, south_door + 0.6, 0.3))
 	_find_junctions()
 	_lay_out_blocks()
 	_lay_out_green()

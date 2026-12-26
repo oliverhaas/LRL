@@ -153,6 +153,34 @@ func turned(profile: Array, col: Color, sides := 16, smooth := false) -> Shapes:
 	return self
 
 
+## A soft body through sections [centre, half size (x, up), colour], each an ellipse square to the way
+## the body goes. The sections must not go sideways: X stays X.
+func loft(sections: Array, sides := 12) -> Shapes:
+	var grid := []
+	for i in sections.size():
+		var way: Vector3 = (sections[mini(i + 1, sections.size() - 1)][0] - sections[maxi(i - 1, 0)][0])
+		way.x = 0.0
+		var up := way.normalized().cross(Vector3.RIGHT)
+		var row := []
+		for k in sides:
+			var a := TAU * k / sides
+			row.append((sections[i][0] as Vector3) + Vector3.RIGHT * cos(a) * (sections[i][1].x as float) + up * sin(a) * (sections[i][1].y as float))
+		grid.append(row)
+	var normal := func(i: int, k: int) -> Vector3:
+		var round_: Vector3 = grid[i][(k + 1) % sides] - grid[i][(k + sides - 1) % sides]
+		var along: Vector3 = grid[mini(i + 1, grid.size() - 1)][k] - grid[maxi(i - 1, 0)][k]
+		return round_.normalized().cross(along).normalized()
+	var st := _tool()
+	for i in grid.size() - 1:
+		for k in sides:
+			var j := (k + 1) % sides
+			for v in [[i, k], [i + 1, k], [i + 1, j], [i, k], [i + 1, j], [i, j]]:
+				st.set_color(sections[v[0]][2])
+				st.set_normal((at.basis * (normal.call(v[0], v[1]) as Vector3)).normalized())
+				st.add_vertex(at * (grid[v[0]][v[1]] as Vector3))
+	return self
+
+
 ## A flat outline (x, y) as a board of the given thickness round z = 0, facing -Z and +Z.
 func plate(outline: PackedVector2Array, thick: float, col: Color, centre := Vector3.ZERO, turn := Basis.IDENTITY) -> Shapes:
 	var keep := at

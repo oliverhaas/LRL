@@ -47,6 +47,10 @@ func _ready() -> void:
 			n.scale = Vector3.ONE * 2.4
 			n.position = Vector3(at[0] + k % 8 * 1.4, 0.2, at[1] - k / 8 * 3.0)
 			add_child(n)
+	if Args.has("mirror"):
+		var pic := TextureRect.new()
+		pic.texture = (town.find_children("*", "Pond", true, false)[0] as Pond)._mirror.get_texture()
+		add_child(pic)
 	if Args.has("costs"):
 		await _costs(town)
 		get_tree().quit()

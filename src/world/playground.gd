@@ -103,12 +103,37 @@ func _fence() -> void:
 	mmi.multimesh = mm
 	mmi.material_override = green
 	add_child(mmi)
-	# gate posts with a sign
-	for dx in [-1.1, 1.1]:
-		_box(Vector3(GATE_X + dx, Y + 1.2, R.end.y), Vector3(0.18, 2.4, 0.18), green)
-	var sign := Shopfront.board("SPIELPLATZ", Color(1.0, 0.74, 0.12), Color(0.08, 0.28, 0.14), 3.4, 0.6, true)
-	sign.position = Vector3(GATE_X, Y + 2.5, R.end.y + 0.1)
-	add_child(sign)
+	_gate()
+
+
+## Two green posts with coloured balls on top and a cloud-shaped board between them.
+func _gate() -> void:
+	var s := Shapes.new().finish("satin")
+	for side in [-1.0, 1.0]:
+		var x: float = side * 1.1
+		s.box(Vector3(x, 1.5, 0), Vector3(0.18, 3.0, 0.18), Color(0.13, 0.52, 0.24), Basis.IDENTITY, 0.02)
+		s.ball(Vector3(x, 3.13, 0), 0.17, School.PAINTS[0] if side < 0.0 else School.PAINTS[4], 12, 18)
+	for back in [false, true]:
+		var outline := PackedVector2Array()
+		var steps := 120
+		for i in steps:
+			var a := TAU * i / steps
+			# a rounded slab whose edge goes in bows
+			var p := Vector2(signf(cos(a)) * pow(absf(cos(a)), 0.45) * 1.62, signf(sin(a)) * pow(absf(sin(a)), 0.55) * 0.40)
+			p += Vector2(cos(a), sin(a)) * 0.09 * absf(sin(a * 7.0))
+			outline.append(p if back else p - Vector2(cos(a), sin(a)) * 0.06)
+		s.plate(outline, 0.09 if back else 0.115, Color(0.96, 0.62, 0.10) if back else Color(0.99, 0.95, 0.84), Vector3(0, 2.55, 0.145))
+	var root := Node3D.new()
+	root.position = Vector3(GATE_X, Y, R.end.y)
+	var mi := MeshInstance3D.new()
+	mi.mesh = s.commit()
+	root.add_child(mi)
+	for side in [-1.0, 1.0]:
+		var word := School.letters("SPIELPLATZ", 2.75 if side > 0.0 else 1.85)  # behind it are the posts
+		word.position = Vector3(0, 2.55, 0.145 + 0.062 * side)
+		word.rotation.y = 0.0 if side > 0.0 else PI
+		root.add_child(word)
+	add_child(root)
 
 
 func _slide(at: Vector3) -> void:

@@ -82,6 +82,30 @@ static func door(n: Node3D) -> Vector3:
 	return at if at == Vector3.INF else n.global_transform * at
 
 
+## The window panes at the front (-Z) of a standing building, each as a flat box in the world.
+static func panes(n: Node3D) -> Array[AABB]:
+	var found: Array[AABB] = []
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		for k in mi.mesh.get_surface_count():
+			var arrays := mi.mesh.surface_get_arrays(k)
+			var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			for t in range(0, idx.size(), 3):
+				var uv: Vector2 = arrays[Mesh.ARRAY_TEX_UV][idx[t]]
+				var cell := int(fposmod(uv.x, 1.0) * 16.0)
+				if uv.y < 0.25 or uv.y >= 0.5 or cell < 10 or cell > 11 or arrays[Mesh.ARRAY_NORMAL][idx[t]].z > -0.8:
+					continue
+				var box := AABB(mi.global_transform * (arrays[Mesh.ARRAY_VERTEX][idx[t]] as Vector3), Vector3.ZERO)
+				for i in [1, 2]:
+					box = box.expand(mi.global_transform * (arrays[Mesh.ARRAY_VERTEX][idx[t + i]] as Vector3))
+				for i in range(found.size() - 1, -1, -1):
+					if found[i].grow(0.02).intersects(box):
+						box = box.merge(found[i])
+						found.remove_at(i)
+				found.append(box)
+	return found
+
+
 ## The bushes in the planters of a standing building as [foot, height]. The models have plain balls
 ## there; the shader hides them so that real plants can take their place.
 static func bushes(n: Node3D) -> Array:

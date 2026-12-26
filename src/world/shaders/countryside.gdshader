@@ -14,6 +14,7 @@ float hash(vec2 p) {
 }
 
 vec3 to_linear(vec3 c) {
+	c = max(c, vec3(0.0)); // thin edges extrapolate below zero
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 

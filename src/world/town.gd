@@ -117,6 +117,7 @@ func slab(r: Rect2, y0: float, y1: float, kind: int, road: Road = null) -> MeshI
 	mi.mesh = mesh
 	mi.material_override = Ground.material(kind, road)
 	mi.position = Vector3(r.get_center().x, (y0 + y1) * 0.5, r.get_center().y)
+	mi.layers = Pond.UNMIRRORED
 	add_child(mi)
 	if y1 > 0.1:
 		if kind == Ground.GRASS:
@@ -304,21 +305,26 @@ func _play_street(r: Road) -> void:
 			{"tex": Chalk.sun(), "s": -12.0, "off": 1.1, "size": Vector2(1.3, 1.3), "yaw": 0.6},
 			{"tex": Chalk.flower(), "s": -21.0, "off": -1.4, "size": Vector2(1.1, 1.1), "yaw": PI + 0.3},
 			{"tex": Chalk.sun(), "s": 8.5, "off": 1.6, "size": Vector2(0.9, 0.9), "yaw": 2.0}]:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_texture = c.tex
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.roughness = 1.0
-		var q := MeshInstance3D.new()
-		var plane := PlaneMesh.new()
-		plane.size = c.size
-		q.mesh = plane
-		q.material_override = mat
-		q.position = r.point(c.s, c.off, Y + 0.004)
-		q.rotation.y = c.yaw
-		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(q)
+		_chalk(c.tex, r.point(c.s, c.off, Y + 0.004), c.size, c.yaw)
 	bubbles = Bubbles.new(map)
 	add_child(bubbles)
+
+
+## A chalk picture on the ground.
+func _chalk(tex: Texture2D, at: Vector3, size: Vector2, yaw: float) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 1.0
+	var q := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = size
+	q.mesh = plane
+	q.material_override = mat
+	q.position = at
+	q.rotation.y = yaw
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(q)
 
 
 ## The four edges of a block: where the kerb runs, the lot edge behind the sidewalk, which way is
@@ -595,12 +601,14 @@ func _backyard_trees(lot: Rect2) -> void:
 
 ## A trimmed hedge: a box of leaves with a leafy skin.
 func hedge(foot: Vector3, size: Vector3, yaw := 0.0) -> void:
-	box(Ground.HEDGE, foot + Vector3(0, size.y * 0.5 - 0.03, 0), size - Vector3(0.06, 0.06, 0.1), yaw)
+	# the dark inside, well below the leaves
+	box(Ground.HEDGE, foot + Vector3(0, size.y * 0.5 - 0.07, 0), size - Vector3(0.14, 0.14, 0.2), yaw)
 	var n := maxi(1, roundi(size.x))
 	var turn := Basis(Vector3.UP, yaw)
 	for i in n:
 		var at := foot + turn * Vector3(size.x * ((i + 0.5) / n - 0.5), 0, 0)
-		_plants.add_stretched("hecke", Transform3D(turn * Basis.from_scale(Vector3(size.x / n, size.y, size.z)), at))
+		var way := turn * Basis(Vector3.UP, PI * float(_rng.randi() % 2))
+		_plants.add_stretched("hecke", Transform3D(way * Basis.from_scale(Vector3(size.x / n, size.y, size.z)), at))
 	for side: float in [-1.0, 1.0]:
 		var out := turn * Basis(Vector3.UP, side * PI / 2) * Basis.from_scale(Vector3(size.z, size.y, 1.0))
 		_plants.add_stretched("heckenende", Transform3D(out, foot + turn * Vector3(size.x * 0.5 * side, 0, 0)))
@@ -887,16 +895,15 @@ func _balloon(at: Vector3, rise: Vector3, colour: Color) -> void:
 func _school(e: Dictionary, sc: float) -> void:
 	var n := _house(e, sc, 30.0, CITY + "building-e.glb", 3.0, 12.0)
 	if n:
-		Facades.paint_with(n, Color(0.97, 0.82, 0.55), Color(0.6, 0.28, 0.22), true)
-	var door: Vector3 = map.spots.schule.door
-	var sign := Shopfront.board("GRUNDSCHULE", Color(1.0, 0.98, 0.92), Color(0.2, 0.45, 0.8), 6.0, 1.1)
-	add_child(sign)
-	sign.position = door - (e.out as Vector3) * 0.6 + Vector3(0, 2.9, 0)
-	sign.rotation.y = facing_yaw(e.out) + PI
-	var along: Vector3 = (e.out as Vector3).cross(Vector3.UP)
-	for side in [-1.0, 1.0]:
-		var post: Vector3 = door - (e.out as Vector3) * 0.6 + along * side * 3.1
-		box(7, post + Vector3(0, 1.45, 0), Vector3(0.16, 2.9, 0.16))
+		Facades.paint_with(n, Color(1.0, 0.86, 0.58), Color(0.66, 0.24, 0.17), true)
+	var line: float = e.line
+	var gate := Vector3((map.spots.schule.door as Vector3).x, Y, line)
+	# the yard in front, paved from the gate to the end of the building
+	box(1, Vector3(gate.x + 7.4, Y + 0.014, line + 2.5), Vector3(17.4, 0.03, 5.0))
+	_chalk(Chalk.hopscotch(), Vector3(gate.x + 2.6, Y + 0.034, line + 1.35), Vector2(1.1, 2.7), PI / 2)
+	_chalk(Chalk.sun(), Vector3(gate.x + 9.6, Y + 0.034, line + 1.1), Vector2(1.1, 1.1), 0.4)
+	_chalk(Chalk.flower(), Vector3(gate.x + 12.6, Y + 0.034, line + 1.6), Vector2(0.9, 0.9), PI)
+	add_child(School.new(n, gate, 3.0))
 
 
 # --- the crossings over the Schulstraße ---------------------------------------------------------
@@ -1072,8 +1079,8 @@ func _square(b: Dictionary) -> void:
 ## The market fountain: a basin of water with four jets falling from the bowl.
 func _fountain(at: Vector3) -> void:
 	place(Furniture.mesh("fountain"), Transform3D(Basis(Vector3.UP, PI / 8), at))
-	_water(at + Vector3(0, 0.48, 0), 1.9)
-	_water(at + Vector3(0, 1.73, 0), 0.88)
+	add_child(Pond.water(at + Vector3(0, 0.48, 0), 1.9))
+	add_child(Pond.water(at + Vector3(0, 1.73, 0), 0.88))
 	add_child(FountainJets.new(at))
 
 
@@ -1162,7 +1169,7 @@ func _far_away() -> void:
 
 # --- the park -----------------------------------------------------------------------------------
 
-## Lawn, gravel paths, the pond with its stone edge, ducks and a path round it, benches, flowers and
+## Lawn, gravel paths, the pond (pond.gd) with a path round it, benches, flowers and
 ## a wood at the far end.
 func _park(b: Dictionary) -> void:
 	var r: Rect2 = b.rect
@@ -1172,14 +1179,9 @@ func _park(b: Dictionary) -> void:
 	var pond := Vector3(TownMap.POND.x, Y, TownMap.POND.y)
 	var radius: float = TownMap.POND.z
 	_disc(pond, radius + TownMap.RING, Y + 0.018, 10)
-	_water(Vector3(pond.x, Y + 0.03, pond.z), radius + 0.1)
-	var n := 56
-	for k in n:
-		var a := TAU * k / n
-		var at := pond + Vector3(cos(a), 0, sin(a)) * (radius + 0.12)
-		box(3, at + Vector3(0, 0.04, 0), Vector3(TAU * (radius + 0.12) / n + 0.02, 0.1, 0.3), -a + PI / 2)
-	ducks = Ducks.new()
-	add_child(ducks)
+	var water := Pond.new()
+	add_child(water)
+	ducks = water.ducks
 	for bench in map.benches:
 		_bench(bench.pos, bench.yaw)
 	# flowers where the footpath comes into the park and beside the pond path
@@ -1195,26 +1197,6 @@ func _park(b: Dictionary) -> void:
 		_plants.add(["linde", "fichte", "ahorn", "fichte", "birke"][rng.randi() % 5], p, rng.randf_range(9.0, 14.0), rng.randf() * TAU)
 
 
-func _water(centre: Vector3, radius: float) -> void:
-	var mi := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = radius
-	disc.bottom_radius = radius
-	disc.height = 0.1
-	disc.radial_segments = 64
-	mi.mesh = disc
-	mi.position = centre - Vector3(0, 0.05, 0)
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://src/world/shaders/water.gdshader")
-	mat.set_shader_parameter("clouds", preload("res://assets/textures/clouds.webp"))
-	mat.set_shader_parameter("ripples", preload("res://assets/textures/concrete_n.png"))
-	mat.set_shader_parameter("noise_map", preload("res://assets/textures/concrete.png"))
-	mat.set_shader_parameter("pond", Vector3(centre.x, centre.z, radius))
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-
-
 ## A flat round piece of ground of the given kind, its top at y.
 func _disc(centre: Vector3, radius: float, top: float, kind: int) -> void:
 	var mi := MeshInstance3D.new()
@@ -1222,11 +1204,12 @@ func _disc(centre: Vector3, radius: float, top: float, kind: int) -> void:
 	cyl.top_radius = radius
 	cyl.bottom_radius = radius
 	cyl.height = top - (RY - 0.1)
-	cyl.radial_segments = 48
+	cyl.radial_segments = 128
 	cyl.rings = 1
 	mi.mesh = cyl
 	mi.material_override = Ground.material(kind)
 	mi.position = Vector3(centre.x, (top + RY - 0.1) * 0.5, centre.z)
+	mi.layers = Pond.UNMIRRORED
 	add_child(mi)
 	_lawn.clear_disc(Vector2(centre.x, centre.z), radius)
 
