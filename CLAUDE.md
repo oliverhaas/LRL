@@ -65,7 +65,9 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   character's .glb directly. `Facades.stock(n)` puts goods behind shop windows, `Facades.panes(n)` finds the panes
   (the school's paper pictures).
   `Facades.bare(...)` finds wall without windows or doors (it looks from above the plinth):
-  `_climbers()` puts a trellis with a climbing rose (`Foliage` kind "kletterrose") there. `_gate()` is the
+  `_climbers()` puts a trellis with a climbing rose (`Foliage` kind "kletterrose") there;
+  its blossoms are modelled (`Part.rose`, petal.gdshader), because small flowers on a card turn to
+  noise. `sway.gdshaderinc` is the wind for all plants. `_gate()` is the
   arch with a name at home, Oma's and Paul's, `_garden_path()` leads from it to the door.
   `Signs.street_names` and `Signs.posters` make the name signs and the column's posters.
 - Textures in `assets/textures/` are made by `tools/make_textures.py`, the clouds by
@@ -111,6 +113,7 @@ Godot 4.6 (Forward+, GDScript) traffic-safety game. Godot binary: `~/godot/godot
   is the side it came from (`side` is the side not checked). Knockout: the eyes ride with the body
   and glance back at the punisher, then pull out; slow motion only from the hit on. The body gets
   dizzy eyes (folk.gdshader) and stars that circle above its head bone.
+  When the punisher comes across the street (driveway), the wide shot looks along the street.
   `elephant.gd` and `oddities.gd` (steamroller, snail) are built from `Shapes` in parts, nose to +Z,
   real size: the punisher moves them with `Elephant.walk(phase, k)` and `Oddities.roll(metres)`.
   Their meshes are static; `warm()` builds them at the start, or the first one drops frames.

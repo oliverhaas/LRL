@@ -29,7 +29,7 @@ const KINDS := {
 		"dark": Color(0.05, 0.12, 0.03), "light": Color(0.36, 0.53, 0.17)},
 	"heckenende": {"h": 1.0, "clear": 0.0, "slab": true, "end": true, "cards": 42, "size": 0.32, "cell": 0,
 		"dark": Color(0.05, 0.12, 0.03), "light": Color(0.36, 0.53, 0.17)},
-	"kletterrose": {"h": 2.5, "clear": 0.0, "climb": true, "cards": 13, "size": 0.34, "cell": 0, "heads": 46,
+	"kletterrose": {"h": 2.5, "clear": 0.0, "climb": true, "cards": 13, "size": 0.34, "cell": 0, "heads": 26,
 		"dark": Color(0.08, 0.18, 0.05), "light": Color(0.38, 0.56, 0.19)},
 	"busch": {"h": 1.3, "clear": 0.0, "r": 0.0, "mid": 0.55, "rx": 0.62, "ry": 0.5, "puffs": 8, "pr": 0.42,
 		"cards": 13, "size": 0.5, "cell": 0, "dark": Color(0.08, 0.17, 0.05), "light": Color(0.40, 0.57, 0.20)},
@@ -185,6 +185,30 @@ class Part:
 			var q := at + i
 			idx.append_array([q, q + sides + 1, q + 1, q + 1, q + sides + 1, q + sides + 2])
 
+	## A rose of radius r at p that faces `out`: rings of petals, flat outside, upright in the heart.
+	func rose(p: Vector3, out: Vector3, r: float, rings: int, turn: float, sway: float, tone: float) -> void:
+		var x := out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
+		var y := out.cross(x)
+		for ring in rings:
+			var t := float(ring) / maxi(rings - 1, 1)
+			var open := lerpf(0.35, 1.35, t)  # how steep the petals stand
+			var long := r * lerpf(1.0, 0.42, t)
+			var foot := out * r * 0.12 * ring
+			for i in 5:
+				var a := turn + ring * 0.63 + TAU * i / 5.0
+				var along := (x * cos(a) + y * sin(a)) * cos(open) + out * sin(open)
+				var wide := (y * cos(a) - x * sin(a)) * long
+				var at := v.size()
+				# foot, the widest part left and right, the round rim, which curls out a little
+				for q: Vector3 in [Vector3(0, 0, 0), Vector3(-0.62, 0.6, 0.05), Vector3(0.62, 0.6, 0.05),
+						Vector3(-0.34, 1.0, -0.04), Vector3(0.34, 1.0, -0.04)]:
+					var at_p := foot + wide * q.x + along * long * q.y + out * long * q.z
+					v.append(p + at_p)
+					n.append((at_p.normalized() * 0.7 + out * 0.6).normalized() if q.y > 0.0 else out)
+					uv.append(Vector2.ZERO)
+					c.append(Color(lerpf(lerpf(0.35, 0.1, t), lerpf(1.0, 0.72, t), q.y), sway, fposmod(tone + i * 0.37, 1.0)))
+				idx.append_array([at, at + 1, at + 2, at + 1, at + 3, at + 4, at + 1, at + 4, at + 2])
+
 	## A small ball (fruit), coloured by its material.
 	func ball(p: Vector3, r: float) -> void:
 		var at := v.size()
@@ -243,7 +267,8 @@ static func _grow(kind: String, variant: int, detail: int) -> ArrayMesh:
 			pairs = [[Color(0.75, 0.16, 0.14), Color(0.98, 0.45, 0.30)], [Color(0.85, 0.52, 0.08), Color(1.0, 0.86, 0.30)]]
 		elif kind == "kletterrose":
 			pairs = [[Color(0.66, 0.10, 0.16), Color(0.93, 0.30, 0.34)], [Color(0.86, 0.72, 0.62), Color(1.0, 0.95, 0.86)]]
-		heads.commit(m, _leaf_material("%s_%d" % [kind, variant], pairs[variant][0], pairs[variant][1]))
+		var paint := _petals if k.has("climb") else _leaf_material
+		heads.commit(m, paint.call("%s_%d" % [kind, variant], pairs[variant][0], pairs[variant][1]))
 	if k.has("fruit"):
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = k.fruit
@@ -381,18 +406,20 @@ static func _grow_hedge(k: Dictionary, rng: RandomNumberGenerator, detail: int, 
 ## Canes fan out from one root, puffs of leaves sit along them and the blossoms on the puffs.
 static func _grow_climber(k: Dictionary, rng: RandomNumberGenerator, detail: int, wood: Part, leaves: Part, heads: Part) -> void:
 	var puffs: Array[Vector3] = []  # x, y, radius
-	for cane in 7:
-		var aim := (cane - 3) / 3.0 + rng.randf_range(-0.1, 0.1)
-		var reach: float = k.h * (1.0 - 0.22 * absf(aim)) * rng.randf_range(0.58, 1.0)
-		var last := Vector3(aim * 0.12, 0.0, 0.05)
-		for i in 7:
-			var t := (i + 1) / 7.0
-			var q := Vector3(aim * 0.88 * smoothstep(0.0, 0.6, t) + rng.randf_range(-0.05, 0.05), reach * t, 0.06)
+	for cane in 8:
+		# canes fan out, and each stops where it likes: some reach over the trellis, some stay low
+		var aim := (cane - 3.5) / 3.5 + rng.randf_range(-0.12, 0.12)
+		var reach: float = k.h * rng.randf_range(0.5, 1.06) * (1.0 - 0.12 * absf(aim))
+		var bend := rng.randf_range(-0.22, 0.22)
+		var last := Vector3(aim * 0.14, 0.0, 0.05)
+		for i in 9:
+			var t := (i + 1) / 9.0
+			var q := Vector3(aim * 0.86 * smoothstep(0.0, 0.75, t) + bend * t * t + rng.randf_range(-0.03, 0.03), reach * t, 0.06)
 			if detail == Detail.NEAR:
 				wood.limb(last, q, lerpf(0.020, 0.008, t), lerpf(0.017, 0.006, t), 5)
 			last = q
-			if t > 0.2:
-				puffs.append(Vector3(q.x, q.y, lerpf(0.27, 0.13, t) * rng.randf_range(0.7, 1.2)))
+			if t > 0.2 and rng.randf() < 0.86:
+				puffs.append(Vector3(q.x, q.y, lerpf(0.21, 0.08, t) * rng.randf_range(0.65, 1.25)))
 	var many: int = [k.cards, 4, 2][detail]
 	for puff in puffs:
 		var at := Vector3(puff.x, puff.y, 0.05)
@@ -400,15 +427,30 @@ static func _grow_climber(k: Dictionary, rng: RandomNumberGenerator, detail: int
 			var out := Vector3(rng.randfn(0.0, 0.6), rng.randfn(0.1, 0.6), rng.randf_range(0.25, 1.0)).normalized()
 			var p := at + out * puff.z * Vector3(1.0, 1.0, 0.9) * rng.randf_range(0.6, 1.0)
 			var face := (out + Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.3) * 0.9).normalized()
-			leaves.card(p, face, (out + Vector3(0, 0.5, 0.5)).normalized(), at, k.size * rng.randf_range(0.75, 1.15) * [1.0, 1.55, 2.0][detail],
-				rng.randf() * TAU, k.cell, lerpf(0.55, 1.0, smoothstep(0.05, 0.28, p.z)), 0.2, rng.randf())
-	for i in ([k.heads, k.heads / 2, 0][detail] as int):
-		var puff := puffs[rng.randi() % puffs.size()]
-		var out := Vector3(rng.randfn(0.0, 0.45), rng.randfn(0.2, 0.4), 1.0).normalized()
-		var p := Vector3(puff.x, puff.y, 0.07) + out * puff.z * 1.02
-		for q in (2 if detail == Detail.NEAR else 1):
-			var f := (out + Vector3(rng.randf() - 0.5, rng.randf() - 0.5, 0.0) * 1.2).normalized()
-			heads.card(p, f, out, p - out * 0.2, 0.21 if detail == Detail.NEAR else 0.30, rng.randf() * TAU, 3, 1.0, 0.3, rng.randf())
+			leaves.card(p, face, (out + Vector3(0, 0.5, 0.5)).normalized(), at, k.size * rng.randf_range(0.7, 1.15) * [1.0, 1.55, 2.0][detail],
+				rng.randf() * TAU, k.cell, lerpf(0.5, 1.0, smoothstep(0.05, 0.26, p.z)), 0.2, rng.randf())
+	if detail == Detail.HILL:
+		return
+	# the same roses near and far, in twos and threes; far ones have fewer petals
+	rng.seed += 5
+	for i in k.heads as int:
+		var puff := puffs[i * puffs.size() / int(k.heads)]
+		var out := Vector3(rng.randfn(0.0, 0.5), rng.randfn(0.15, 0.4), 1.0).normalized()
+		var p: Vector3 = Vector3(puff.x, puff.y, 0.05) + out * (puff.z * 0.9 + k.size * 0.24)
+		for q in 1 + rng.randi() % 3:
+			var f := (out + Vector3(rng.randf() - 0.5, rng.randf() - 0.3, 0.2) * 0.9).normalized()
+			var by := Vector3(rng.randf() - 0.5, rng.randf() - 0.5, 0.0) * (0.0 if q == 0 else 0.26)
+			heads.rose(p + by, f, rng.randf_range(0.055, 0.085), 3 if detail == Detail.NEAR else 2, rng.randf() * TAU, 0.2, rng.randf())
+
+
+static func _petals(key: String, dark: Color, light: Color) -> ShaderMaterial:
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://src/world/shaders/petal.gdshader")
+		m.set_shader_parameter("dark", dark)
+		m.set_shader_parameter("light", light)
+		_mats[key] = m
+	return _mats[key]
 
 
 static func _bark(birch: bool) -> ShaderMaterial:

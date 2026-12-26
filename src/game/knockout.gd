@@ -86,9 +86,18 @@ func start(player: Player, push_dir: Vector3, push_speed: float, came_from: Vect
 	# the wide shot looks steeply down from above the far side of the street (clear of lamps and
 	# trees) and frames everything from the arrow to where the body lands: the arrow, what hit you, you
 	var landing := _impact + push_dir * Vector2(_vel.x, _vel.z).length() * 1.15
-	var s := road.along((anchor + landing) * 0.5)
+	var mid := (anchor + landing) * 0.5
+	var high := 24.0 if big else 17.0
+	if absf(push_dir.dot(road.axis())) < 0.5:
+		# what hit you came from the side of the street (a driveway): look along the street instead, so
+		# the scene still lies across the picture and the banner does not hide you
+		var ahead := road.axis() * (1.0 if player.look_dir().dot(road.axis()) >= 0.0 else -1.0)
+		_center = Vector3(mid.x, 0.6, mid.z)
+		_wide_pos = Vector3(mid.x, high, mid.z) - ahead * 5.0
+		return
+	var s := road.along(mid)
 	_center = road.point(s, road.offset(_impact), 0.6)
-	_wide_pos = road.point(s, 0.0, 24.0 if big else 17.0) + across * road.width * (0.3 if big else 0.42)
+	_wide_pos = road.point(s, 0.0, high) + across * road.width * (0.3 if big else 0.42)
 
 
 func clear() -> void:

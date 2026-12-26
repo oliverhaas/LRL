@@ -3,6 +3,8 @@ shader_type spatial;
 // falls on it softly. COLOR: r how much light reaches the leaf, g how far the wind moves it, b tone.
 render_mode cull_disabled, diffuse_lambert_wrap, alpha_to_coverage;
 
+#include "sway.gdshaderinc"
+
 uniform sampler2D leaves : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 dark : source_color;
 uniform vec3 light : source_color;
@@ -12,12 +14,7 @@ varying float tint;
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	// gusts run over the town from the west; every branch also trembles by itself
-	float gust = sin(TIME * 0.9 - w.x * 0.11 + w.z * 0.05) * 0.5 + 0.5;
-	float sway = sin(TIME * 1.5 + root.x * 1.7 + root.z * 0.9 + w.y * 0.35) * (0.35 + 0.65 * gust);
-	float flutter = sin(TIME * 4.7 + w.x * 3.1 + w.y * 2.3 + w.z * 2.7);
-	float high = min(w.y * 0.16, 1.0);
-	VERTEX += (inverse(mat3(MODEL_MATRIX)) * (vec3(0.055, 0.0, 0.03) * sway * high + vec3(0.012, 0.018, 0.012) * flutter)) * COLOR.g;
+	VERTEX += (inverse(mat3(MODEL_MATRIX)) * sway_at(w, root)) * COLOR.g;
 	tint = fract(sin(dot(floor(root.xz * 2.0), vec2(12.99, 78.23))) * 43758.55);
 }
 
